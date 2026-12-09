@@ -75,7 +75,6 @@ import { getDebridRootFolderName, isZipDownloadUrl } from "./debrid-files";
 import { getRangeSizeForRequestBudget } from "./parallel-range-download";
 import { getHosterParallelRangeSize } from "./download-range-policy";
 import {
-  DEFAULT_DOWNLOAD_USER_AGENT,
   JsHttpDownloader,
   type JsHttpDownloaderOptions,
   type JsHttpDownloaderStatus,
@@ -99,6 +98,7 @@ import {
 } from "./download-parts";
 import { assertMultipartHosterDownloadsEnabled } from "./multipart-hoster-feature";
 import { describeErrorCause } from "@main/helpers/download-error-handler";
+import { browserUserAgent } from "@main/helpers/browser-user-agent";
 import {
   DISK_SPACE_CHECK_INTERVAL_MS,
   getDownloadDiskSpace,
@@ -515,25 +515,14 @@ export class DownloadManager {
     });
   }
 
-  public static async initializeTorrentService(
-    download?: Download,
-    downloadsToSeed?: Download[]
-  ) {
+  public static async initializeTorrentService(downloadsToSeed: Download[]) {
     await TorrentService.initialize();
 
     await this.applyNetworkInterface();
 
-    if (downloadsToSeed?.length) {
-      for (const seedDownload of downloadsToSeed) {
-        await this.resumeSeeding(seedDownload).catch((error) => {
-          logger.error("[DownloadManager] Failed to resume seeding", error);
-        });
-      }
-    }
-
-    if (download) {
-      await this.startDownload(download).catch((error) => {
-        logger.error("[DownloadManager] Failed to resume download", error);
+    for (const seedDownload of downloadsToSeed) {
+      await this.resumeSeeding(seedDownload).catch((error) => {
+        logger.error("[DownloadManager] Failed to resume seeding", error);
       });
     }
 
@@ -728,6 +717,14 @@ export class DownloadManager {
   }
 
   private static async getDownloadStatusFromRpc(): Promise<DownloadProgress | null> {
+    const downloadId = this.downloadingGameId;
+    const generation = this.startGeneration;
+    if (!downloadId || this.isPreparingDownload) return null;
+
+    const isCurrent = () =>
+      this.downloadingGameId === downloadId &&
+      this.startGeneration === generation;
+
     let response: { data: LibtorrentPayload | null };
 
     try {
@@ -737,8 +734,7 @@ export class DownloadManager {
       return null;
     }
 
-    if (response.data === null || !this.downloadingGameId) return null;
-    const downloadId = this.downloadingGameId;
+    if (response.data === null || !isCurrent()) return null;
 
     try {
       const {
@@ -757,6 +753,7 @@ export class DownloadManager {
       const isCheckingFiles = isVerifyingStatus(status);
 
       const download = await downloadsSublevel.get(downloadId);
+      if (!isCurrent()) return null;
 
       let updatedDownload = download;
 
@@ -778,6 +775,7 @@ export class DownloadManager {
         };
 
         await downloadsSublevel.put(downloadId, updatedDownload);
+        if (!isCurrent()) return null;
       }
 
       return {
@@ -2737,7 +2735,7 @@ export class DownloadManager {
       (key) => key.toLowerCase() === "user-agent"
     );
     if (!hasUserAgentHeader) {
-      headers["User-Agent"] = DEFAULT_DOWNLOAD_USER_AGENT;
+      headers["User-Agent"] = browserUserAgent;
     }
 
     const hasAcceptEncoding = Object.keys(headers).some(
@@ -3554,10 +3552,12 @@ export class DownloadManager {
   private static async startTorrentDownload(
     download: Download,
     downloadId: string,
-    myGeneration: number
+    myGeneration: number,
+    signal: AbortSignal
   ) {
     logger.log("[DownloadManager] Using native libtorrent downloader");
     const payload = await this.getDownloadPayload(download);
+    signal.throwIfAborted();
     const isSelectiveTorrentStart =
       download.downloader === Downloader.Torrent &&
       Array.isArray(download.fileIndices) &&
@@ -3696,7 +3696,12 @@ export class DownloadManager {
     if (isHttp) {
       await this.startHttpDownload(download, downloadId, myGeneration, signal);
     } else {
-      await this.startTorrentDownload(download, downloadId, myGeneration);
+      await this.startTorrentDownload(
+        download,
+        downloadId,
+        myGeneration,
+        signal
+      );
     }
   }
 }
