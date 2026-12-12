@@ -9,6 +9,7 @@ mod developer;
 pub(crate) mod emulation;
 pub(crate) mod emulator_detail;
 mod emulator_setup;
+mod hydrant;
 pub(crate) mod integrations;
 mod logic;
 mod pr_builds;
@@ -65,6 +66,7 @@ fn categories(cx: &gpui::App) -> Vec<(&'static str, SharedString, &'static str)>
     }
     list.push(("integrations", tr("settings.integrations"), ""));
     list.push(("compatibility", tr("settings.compatibility"), ""));
+    list.push(("hydrant", tr("hydrant.title"), ""));
     if app::session(cx).read(cx).signed_in {
         list.push((
             "account_privacy",
@@ -89,6 +91,7 @@ fn category_icon(id: &str) -> &'static str {
         "screenshots" => "camera",
         "integrations" => "cloud",
         "compatibility" => "wrench",
+        "hydrant" => "bp-sparkle",
         "account_privacy" => "shield-check",
         "developer" => "code-16",
         _ => "gamepad-2",
@@ -2197,6 +2200,7 @@ impl Render for SettingsPage {
             "integrations" => Some(self.integrations_panel(now, window, cx)),
             "emulation" => Some(self.emulation_panel(window, cx)),
             "compatibility" => Some(self.compat_panel(window, cx)),
+            "hydrant" => Some(self.hydrant_panel(cx)),
             "screenshots" => Some(self.screenshots_panel(window, cx)),
             _ => None,
         };

@@ -1291,6 +1291,8 @@ impl Sidebar {
                 landed_at,
             )
             .into_any_element();
+        let hide_leaderboards =
+            hydrant::Tweak::HideLeaderboards.is_on(&crate::services::prefs::get());
         let menu = div()
             .flex()
             .flex_col()
@@ -1332,7 +1334,7 @@ impl Sidebar {
                 flash,
                 cx,
             ))
-            .when(self.leaderboards, |d| {
+            .when(self.leaderboards && !hide_leaderboards, |d| {
                 d.child(
                     entry(
                         "leaderboards",

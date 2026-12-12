@@ -1402,6 +1402,14 @@
     "applying_dlc": "Applying DLC…",
     "extraction_pkg_keys_unavailable_description": "Connect to the internet to extract a PKG for the first time."
   },
+  "hydrant": {
+    "title": "Hydrant",
+    "description": "These tweaks change how Hydrant behaves. Turn one off to get the original Hydra behavior back.",
+    "tweaks": "Tweaks",
+    "hide_leaderboards": "Hide the Leaderboards tab",
+    "hide_ranking_card": "Hide the ranking card on game pages",
+    "hide_feedback": "Hide the Send feedback button"
+  },
   "settings": {
     "developer": "Developer",
     "environment_use_staging": "Use staging",

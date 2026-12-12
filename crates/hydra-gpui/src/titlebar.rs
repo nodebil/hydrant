@@ -757,6 +757,8 @@ impl Render for TitleBar {
                 )
             });
 
+        let show_feedback =
+            self.signed_in && !hydrant::Tweak::HideFeedback.is_on(&crate::services::prefs::get());
         div()
             .id("title-bar")
             .relative()
@@ -787,7 +789,7 @@ impl Render for TitleBar {
                     .px(px(16.))
                     .child(field),
             )
-            .when(self.signed_in, |bar| {
+            .when(show_feedback, |bar| {
                 let route = self.route.clone();
                 bar.child(feedback_button(route))
             })
