@@ -1,0 +1,10 @@
+[package]
+name = "hydrant"
+description = "What the Hydrant fork adds to Hydra, without the UI"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
