@@ -305,7 +305,7 @@ fn open(
         })
     });
     let spec = Spec {
-        title: "Hydra".into(),
+        title: hydrant::NAME.into(),
         size: (800.0, 600.0),
         hidden: true,
         overlay: false,

@@ -11,7 +11,7 @@ use hydra_db::{Db, keys};
 use serde_json::{Map, Value};
 
 const PREFIX: &str = "LD_PRELOAD=\"$LD_PRELOAD:\"'";
-const LIBRARY: &str = "/hydra-neo/overlay/hydra_overlay_gl/$PLATFORM/libhydra_overlay_gl.so";
+const LIBRARY: &str = "/hydrant/overlay/hydra_overlay_gl/$PLATFORM/libhydra_overlay_gl.so";
 const ADDED_COMMAND: &str = "HYDRA_ADDED_COMMAND=1 ";
 const COMMAND: &str = "%command%";
 const RETRY: Duration = Duration::from_secs(1);

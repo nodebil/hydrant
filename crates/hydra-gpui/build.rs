@@ -97,15 +97,14 @@ fn windows_resource(manifest: &Path) {
         .collect();
     parts.resize(4, 0);
     let numeric = format!("{},{},{},{}", parts[0], parts[1], parts[2], parts[3]);
-    // CompanyName and LegalCopyright name the publisher the exe is signed as
-    // (tools/package/sign-windows.ps1), so the version info and the
-    // signature agree (LBX-1723). The file is UTF-8, for the copyright sign.
+    // Hydrant's own names; the copyright stays with Hydra, whose code most of
+    // this is. The file is UTF-8, for the copyright sign.
     let rc = format!(
         r#"#pragma code_page(65001)
 1 ICON "{icon}"
 STRINGTABLE
 BEGIN
-  2 "Hydra"
+  2 "Hydrant"
 END
 1 VERSIONINFO
 FILEVERSION {numeric}
@@ -117,13 +116,13 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "HYDRA SOFTWARE LTDA"
-      VALUE "FileDescription", "Hydra"
+      VALUE "CompanyName", "nodebil"
+      VALUE "FileDescription", "Hydrant"
       VALUE "FileVersion", "{version}"
-      VALUE "InternalName", "Hydra"
+      VALUE "InternalName", "Hydrant"
       VALUE "LegalCopyright", "Copyright © HYDRA SOFTWARE LTDA"
-      VALUE "OriginalFilename", "Hydra Neo.exe"
-      VALUE "ProductName", "Hydra"
+      VALUE "OriginalFilename", "Hydrant.exe"
+      VALUE "ProductName", "Hydrant"
       VALUE "ProductVersion", "{version}"
     END
   END

@@ -105,7 +105,7 @@ pub fn open(authorization_url: &str, cx: &mut App) {
     });
     let url = authorization_url.to_string();
     let spec = Spec {
-        title: "Hydra".into(),
+        title: hydrant::NAME.into(),
         size: (600.0, 800.0),
         hidden: false,
         overlay: false,

@@ -99,7 +99,7 @@ pub fn open(url: &str, on_navigation: fn(String) -> bool, cx: &mut gpui::App) {
         return;
     }
     let window = gtk::Window::new(gtk::WindowType::Toplevel);
-    window.set_title("Hydra");
+    window.set_title(hydrant::NAME);
     window.set_resizable(false);
     window.set_position(gtk::WindowPosition::Center);
     window.set_default_size(CONTENT_WIDTH, CONTENT_HEIGHT);

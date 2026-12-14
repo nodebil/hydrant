@@ -13,13 +13,13 @@ pub(crate) struct Flavor {
 }
 
 pub(crate) const X64: Flavor = Flavor {
-    file: "hydra_overlay.json",
+    file: "hydrant_overlay.json",
     library: VULKAN_LIBRARY,
     suffix: "",
     arch: "64",
 };
 pub(crate) const X86: Flavor = Flavor {
-    file: "hydra_overlay32.json",
+    file: "hydrant_overlay32.json",
     library: VULKAN_LIBRARY_X86,
     suffix: "_x86",
     arch: "32",
@@ -35,14 +35,14 @@ pub(crate) fn render(flavor: &Flavor, library: &Path, ids: &[String]) -> String 
             "library_arch": flavor.arch,
             "api_version": "1.4.0",
             "implementation_version": "1",
-            "description": "Hydra in-game overlay",
+            "description": "Hydrant in-game overlay",
             "functions": { "vkNegotiateLoaderLayerInterfaceVersion": "vkNegotiateLoaderLayerInterfaceVersion" },
             "enable_environment": { (key): value },
             "disable_environment": { (disable): "1" }
         })
     };
     let mut layers: Vec<Value> = vec![layer(
-        "VK_LAYER_HYDRA_overlay_direct".into(),
+        "VK_LAYER_HYDRANT_overlay_direct".into(),
         ENV_ENABLE,
         "1",
         ENV_DISABLE,
@@ -52,7 +52,7 @@ pub(crate) fn render(flavor: &Flavor, library: &Path, ids: &[String]) -> String 
             .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
             .map(|id| {
                 layer(
-                    format!("VK_LAYER_HYDRA_overlay_steam_{id}"),
+                    format!("VK_LAYER_HYDRANT_overlay_steam_{id}"),
                     "SteamAppId",
                     id,
                     ENV_ENABLE,

@@ -7,10 +7,9 @@ use std::sync::OnceLock;
 use hydra_db::keys;
 use serde_json::{Value, json};
 
-/// The app user model id: toasts are grouped under the installed app. The
-/// Electron app's id, so the toasts keep the user's notification settings.
+/// The app user model id: toasts are grouped under the installed app.
 #[cfg(windows)]
-const APP_USER_MODEL_ID: &str = "gg.hydralauncher.hydra";
+const APP_USER_MODEL_ID: &str = hydrant::APP_ID;
 
 /// Registers the toasts' app id with Windows: its name and icon under
 /// `HKCU\Software\Classes\AppUserModelId`. Otherwise only the Electron app's
@@ -43,7 +42,7 @@ fn write_identity() -> std::io::Result<()> {
     let (key, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(format!(
         "Software\\Classes\\AppUserModelId\\{APP_USER_MODEL_ID}"
     ))?;
-    key.set_value("DisplayName", &"Hydra")?;
+    key.set_value("DisplayName", &hydrant::NAME)?;
     key.set_value("IconUri", &icon.to_string_lossy().into_owned())?;
     Ok(())
 }
@@ -52,12 +51,12 @@ const ICON_SIZE: u32 = 256;
 
 static TRAY_ICON: &[u8] = include_bytes!("../../../../resources/tray-icon.png");
 
-/// <temp>/hydra-native-notifications, emptied once per run. Not the Electron
-/// app's hydra-notifications: both apps may run side by side.
+/// <temp>/hydrant-notifications, emptied once per run. Not Hydra's folder:
+/// both apps may run side by side.
 fn icon_directory() -> &'static Path {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
-        let dir = std::env::temp_dir().join("hydra-native-notifications");
+        let dir = std::env::temp_dir().join("hydrant-notifications");
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::create_dir_all(&dir);
         dir
@@ -167,7 +166,10 @@ fn show_toast(
         // libnotify has no progress bar
         let _ = progress;
         let mut notification = notify_rust::Notification::new();
-        notification.appname("Hydra").summary(title).body(body);
+        notification
+            .appname(hydrant::NAME)
+            .summary(title)
+            .body(body);
         // the notifications name the desktop entry, so the desktop groups
         // them under the app
         #[cfg(target_os = "linux")]
@@ -229,7 +231,10 @@ pub fn show_silent(title: String, body: String) {
         #[cfg(not(windows))]
         {
             let mut notification = notify_rust::Notification::new();
-            notification.appname("Hydra").summary(&title).body(&body);
+            notification
+                .appname(hydrant::NAME)
+                .summary(&title)
+                .body(&body);
             // hints are libnotify's (macOS has none)
             #[cfg(target_os = "linux")]
             notification.hint(notify_rust::Hint::SuppressSound(true));
@@ -278,7 +283,7 @@ pub fn show_clickable(
     {
         let mut notification = notify_rust::Notification::new();
         notification
-            .appname("Hydra")
+            .appname(hydrant::NAME)
             .summary(title)
             .body(body)
             .action("default", "default");

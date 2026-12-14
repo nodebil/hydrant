@@ -114,13 +114,13 @@ options (`localconfig.vdf`) and takes it out when the overlay is turned off or a
 anti-cheat is found. Steam rewrites that file on exit, so Hydra waits for Steam
 to close. Steam from Flatpak or Snap is left alone. Emulators and recompiled ports get the overlay too,
 except emulators installed as a Flatpak, whose sandbox can't see it. Hydra copies the layer to a versioned folder of its data directory
-(`%LOCALAPPDATA%\hydra-neo\overlay`, `~/.local/share/hydra-neo/overlay`) and
-registers it for the current user: `hydra_overlay.json` (`hydra_overlay32.json` for 32-bit games) enables the layer when
-`HYDRA_OVERLAY=1` (set for games Hydra launches directly) or when `SteamAppId`
-matches a game Hydra is launching or tracking. `HYDRA_OVERLAY_DISABLE=1` turns
-the layer off. To remove it, delete the `hydra_overlay.json` value under
+(`%LOCALAPPDATA%\hydrant\overlay`, `~/.local/share/hydrant/overlay`) and
+registers it for the current user: `hydrant_overlay.json` (`hydrant_overlay32.json` for 32-bit games) enables the layer when
+`HYDRANT_OVERLAY=1` (set for games Hydra launches directly) or when `SteamAppId`
+matches a game Hydra is launching or tracking. `HYDRANT_OVERLAY_DISABLE=1` turns
+the layer off. To remove it, delete the `hydrant_overlay.json` value under
 `HKCU\Software\Khronos\Vulkan\ImplicitLayers` (Windows) or
-`~/.local/share/vulkan/implicit_layer.d/hydra_overlay.json` (Linux). `tools/overlay-shaders.sh` regenerates the layer's SPIR-V from its GLSL.
+`~/.local/share/vulkan/implicit_layer.d/hydrant_overlay.json` (Linux). `tools/overlay-shaders.sh` regenerates the layer's SPIR-V from its GLSL.
 
 Big Picture on Windows uses SDL's controller drivers and mapping database.
 Set `SDL_GAMECONTROLLERCONFIG_FILE` to an SDL mapping file before launching

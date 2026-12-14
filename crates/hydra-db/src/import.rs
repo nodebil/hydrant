@@ -23,7 +23,7 @@ pub enum Origin {
     Fresh,
 }
 
-fn has_data(dir: &Path) -> bool {
+pub(crate) fn has_data(dir: &Path) -> bool {
     std::fs::read_dir(dir).is_ok_and(|entries| {
         entries.flatten().any(|entry| {
             entry
