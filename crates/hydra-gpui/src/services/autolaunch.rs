@@ -1,23 +1,22 @@
 //! Run at startup: a login item per OS.
 //!
 //! - Windows: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value
-//!   `Hydra` = `"<exe>"` plus ` --hidden` when "start minimized" is on.
-//! - Linux: `~/.config/autostart/Hydra.desktop` (`Exec=<exe> --hidden`).
+//!   `Hydrant` = `"<exe>"` plus ` --hidden` when "start minimized" is on.
+//! - Linux: `~/.config/autostart/Hydrant.desktop` (`Exec=<exe> --hidden`).
 //! - macOS: a login item through System Events (`hidden` property).
 //!
 //! Dev builds don't touch the OS: a login item pointing at `target\debug`
 //! would outlive the checkout. `HYDRA_TEST_AUTO_LAUNCH=1` lifts that for
 //! testing.
 
-/// The login items' name, the same one the Electron app used, so both apps
-/// write the same entry.
-pub const APP_NAME: &str = "Hydra";
+/// The login items' name.
+pub const APP_NAME: &str = hydrant::NAME;
 
 #[cfg(windows)]
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 
 #[cfg(windows)]
-const RUN_NAME: &str = "Hydra Neo";
+const RUN_NAME: &str = APP_NAME;
 
 #[cfg(windows)]
 const STARTUP_APPROVED_KEY: &str =
@@ -191,6 +190,10 @@ fn optional_registry_value<T>(result: std::io::Result<T>) -> std::io::Result<Opt
 
 #[cfg(windows)]
 fn legacy_neo_entry(key: &winreg::RegKey, exe: &str) -> std::io::Result<bool> {
+    // Hydrant never had an older entry; this would be its own.
+    if APP_NAME == RUN_NAME {
+        return Ok(false);
+    }
     let command = optional_registry_value(key.get_value::<String, _>(APP_NAME))?;
     Ok(command
         .as_deref()

@@ -579,7 +579,7 @@ impl Render for TitleBar {
                                             .text_color(white(1.0))
                                             .map(|d| apply::text(d, slot::TITLE_BAR_TITLE))
                                             .when(title_hidden, |d| d.hidden())
-                                            .child("Hydra"),
+                                            .child(hydrant::NAME),
                                     )
                                 })
                                 .when(!as_text, |d| {

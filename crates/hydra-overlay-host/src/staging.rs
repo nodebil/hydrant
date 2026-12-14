@@ -89,7 +89,7 @@ pub(crate) fn data_home() -> Result<PathBuf, StagingError> {
 }
 
 fn staging_root() -> Result<PathBuf, StagingError> {
-    Ok(data_home()?.join("hydra-neo").join("overlay"))
+    Ok(data_home()?.join("hydrant").join("overlay"))
 }
 
 fn prune(root: &Path, stem: &str, current: &str) {

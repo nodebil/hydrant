@@ -238,8 +238,20 @@ pub(crate) fn installed() -> bool {
     !cfg!(debug_assertions) && !text.contains(&format!("{sep}target{sep}"))
 }
 
+/// Whether a handler's command (`"<exe>" "%1"`) starts another app that is
+/// still installed.
+#[cfg(any(windows, test))]
+fn handled_by_other(command: &str, exe: &std::path::Path) -> bool {
+    command
+        .strip_prefix('"')
+        .and_then(|command| command.split_once('"'))
+        .map(|(owner, _)| std::path::Path::new(owner))
+        .is_some_and(|owner| owner != exe && owner.is_file())
+}
+
 /// Registers the `hydralauncher://` handler. Only installed builds register:
-/// a dev build would take the links away from the installed app.
+/// a dev build would take the links away from the installed app. On Windows an
+/// installed Hydra keeps them.
 pub fn register_protocol() {
     if !installed() {
         return;
@@ -255,6 +267,13 @@ pub fn register_protocol() {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let result = (|| -> std::io::Result<()> {
             let (key, _) = hkcu.create_subkey(format!("Software\\Classes\\{PROTOCOL}"))?;
+            let owner = key
+                .open_subkey("shell\\open\\command")
+                .and_then(|command| command.get_value::<String, _>(""))
+                .unwrap_or_default();
+            if handled_by_other(&owner, &exe) {
+                return Ok(());
+            }
             key.set_value("", &format!("URL:{PROTOCOL}"))?;
             key.set_value("URL Protocol", &"")?;
             let (command, _) = key.create_subkey("shell\\open\\command")?;
@@ -314,4 +333,21 @@ pub fn register_protocol() {
     });
     // macOS registers through Info.plist CFBundleURLTypes (tools/bundle.sh)
     // and receives the links through `on_open_urls`.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leaves_links_to_another_installed_app() {
+        let installed = std::env::current_exe().unwrap();
+        let command = |exe: &std::path::Path| format!("\"{}\" \"%1\"", exe.display());
+        let hydrant = installed.with_file_name("hydrant-elsewhere.exe");
+        assert!(handled_by_other(&command(&installed), &hydrant));
+        assert!(!handled_by_other(&command(&installed), &installed));
+        // uninstalled, or never registered
+        assert!(!handled_by_other(&command(&hydrant), &installed));
+        assert!(!handled_by_other("", &installed));
+    }
 }

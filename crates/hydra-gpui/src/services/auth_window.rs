@@ -153,7 +153,7 @@ fn show_window(url: String, cx: &mut App) {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
-            title: Some("Hydra".into()),
+            title: Some(hydrant::NAME.into()),
             appears_transparent: false,
             traffic_light_position: None,
         }),

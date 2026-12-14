@@ -4,6 +4,13 @@
 
 use serde_json::{Map, Value};
 
+/// The name people see.
+pub const NAME: &str = "Hydrant";
+/// Windows groups the windows, the taskbar pin and the notifications by it.
+pub const APP_ID: &str = "dev.nodebil.hydrant";
+/// Hydrant's folder in the platform's config folder, apart from Hydra's.
+pub const DATA_FOLDER: &str = "hydrant";
+
 /// Parts of Hydra that Hydrant hides. Each is a switch on Settings' Hydrant
 /// page, which lists [`Tweak::ALL`], and is on until the user turns it off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

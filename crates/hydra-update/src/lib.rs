@@ -1,9 +1,9 @@
 //! Hydra's auto-updater.
 //!
-//! - **Release feed** (first choice): hydra-api's `GET /neo/releases`, the
-//!   signed manifests of the newest stable release and prerelease, with the
-//!   rollout decided here ([`releases`]). `HYDRA_UPDATE_RELEASES_FEED`
-//!   overrides its URL; `off` turns it off.
+//! - **Release feed** (first choice): the signed manifests of the newest
+//!   stable release and prerelease, with the rollout decided here
+//!   ([`releases`]). Off in Hydrant unless `HYDRA_UPDATE_RELEASES_FEED` names
+//!   one.
 //! - **Rollback** ([`health`]): the old files stay until the new build ran a
 //!   minute or quit cleanly; one that keeps dying is undone.
 //! - **Feed** (fallback, when the release feed fails): a folder (any static
@@ -71,11 +71,8 @@ impl Config {
         let releases_feed = match std::env::var("HYDRA_UPDATE_RELEASES_FEED") {
             Ok(url) if url.trim() == "off" => None,
             Ok(url) if !url.trim().is_empty() => Some(url.trim().to_string()),
-            _ => {
-                let api = hydra_core::config::api_url();
-                let api = api.trim().trim_end_matches('/');
-                (!api.is_empty()).then(|| format!("{api}/neo/releases"))
-            }
+            // Hydra's own feed would replace Hydrant with Hydra.
+            _ => None,
         };
         Ok(Config {
             releases_feed,
@@ -271,4 +268,15 @@ pub fn check(
         file_name,
         info,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn hydras_feed_is_never_the_default() {
+        if std::env::var_os("HYDRA_UPDATE_RELEASES_FEED").is_none() {
+            let config = super::Config::from_env().unwrap();
+            assert_eq!(config.releases_feed, None);
+        }
+    }
 }

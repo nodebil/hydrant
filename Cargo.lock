@@ -3807,6 +3807,7 @@ dependencies = [
 name = "hydra-db"
 version = "0.1.0"
 dependencies = [
+ "hydrant",
  "log",
  "rusty-leveldb",
  "serde",

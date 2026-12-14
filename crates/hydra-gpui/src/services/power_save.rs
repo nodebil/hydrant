@@ -137,7 +137,7 @@ mod platform {
 
     impl Blocker {
         pub fn start() -> Result<Blocker, String> {
-            let mut reason: Vec<u16> = "Hydra".encode_utf16().chain(Some(0)).collect();
+            let mut reason: Vec<u16> = hydrant::NAME.encode_utf16().chain(Some(0)).collect();
             let context = REASON_CONTEXT {
                 Version: POWER_REQUEST_CONTEXT_VERSION,
                 Flags: POWER_REQUEST_CONTEXT_SIMPLE_STRING,
@@ -194,7 +194,7 @@ mod platform {
                     PATH,
                     Some(NAME),
                     "Inhibit",
-                    &("Hydra", "Downloading or playing a game"),
+                    &(hydrant::NAME, "Downloading or playing a game"),
                 )
                 .map_err(|e| e.to_string())?;
             let cookie: u32 = reply.body().deserialize().map_err(|e| e.to_string())?;

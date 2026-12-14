@@ -101,13 +101,13 @@ Windows and Linux). Run `cargo build --workspace` once so
 `hydra_overlay_hook.dll`, `hydra_overlay_vulkan.dll` (`libhydra_overlay_vulkan.so`
 on Linux) sit beside `target/debug/hydra`; without them games launch without
 the overlay. Hydra copies the layer to a versioned folder of its data directory
-(`%LOCALAPPDATA%\hydra-neo\overlay`, `~/.local/share/hydra-neo/overlay`) and
-registers it for the current user: `hydra_overlay.json` enables the layer when
-`HYDRA_OVERLAY=1` (set for games Hydra launches directly) or when `SteamAppId`
-matches a game Hydra is launching or tracking. `HYDRA_OVERLAY_DISABLE=1` turns
-the layer off. To remove it, delete the `hydra_overlay.json` value under
+(`%LOCALAPPDATA%\hydrant\overlay`, `~/.local/share/hydrant/overlay`) and
+registers it for the current user: `hydrant_overlay.json` enables the layer when
+`HYDRANT_OVERLAY=1` (set for games Hydra launches directly) or when `SteamAppId`
+matches a game Hydra is launching or tracking. `HYDRANT_OVERLAY_DISABLE=1` turns
+the layer off. To remove it, delete the `hydrant_overlay.json` value under
 `HKCU\Software\Khronos\Vulkan\ImplicitLayers` (Windows) or
-`~/.local/share/vulkan/implicit_layer.d/hydra_overlay.json` (Linux). `tools/overlay-shaders.sh` regenerates the layer's SPIR-V from its GLSL.
+`~/.local/share/vulkan/implicit_layer.d/hydrant_overlay.json` (Linux). `tools/overlay-shaders.sh` regenerates the layer's SPIR-V from its GLSL.
 
 Big Picture on Windows uses SDL's controller drivers and mapping database.
 Set `SDL_GAMECONTROLLERCONFIG_FILE` to an SDL mapping file before launching

@@ -148,11 +148,12 @@ pub fn themes_root() -> Option<PathBuf> {
     hydra_db::paths::native_user_data().map(|d| d.join("themes"))
 }
 
-/// The folders a theme's sound may be in: Hydra's, then the Electron app's
-/// (an existing install's themes).
+/// The folders a theme's sound may be in: Hydrant's, then Hydra's and the
+/// Electron app's (an existing install's themes).
 fn sound_roots() -> Vec<PathBuf> {
     [
         themes_root(),
+        hydra_db::paths::hydra_user_data().map(|d| d.join("themes")),
         hydra_db::paths::electron_user_data().map(|d| d.join("themes")),
     ]
     .into_iter()

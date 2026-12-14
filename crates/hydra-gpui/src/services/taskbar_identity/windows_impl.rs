@@ -27,8 +27,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{HSTRING, Interface};
 
-const APP_ID: &str = "gg.hydralauncher.neo";
-const APP_NAME: &str = "Hydra";
+const APP_ID: &str = hydrant::APP_ID;
+const APP_NAME: &str = hydrant::NAME;
 const WINDOW_SUBCLASS: usize = 1;
 const LONG_PATH_CAPACITY: usize = 32_768;
 const PROPERTIES: [PROPERTYKEY; 4] = [

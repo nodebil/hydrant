@@ -2,8 +2,9 @@
 //!
 //!   hydra [--size 1600x1000] [--locale pt-BR] [--game steam:1091500]
 //!
-//! Data: `HYDRA_USER_DATA`, else `<config>/hydralauncher-native`, imported
-//! from the Electron app's data on first run (that data is never written).
+//! Data: `HYDRA_USER_DATA`, else `<config>/hydrant`, imported from the
+//! installed Hydra's data, else the Electron app's, on first run (that data is
+//! never written).
 //! Benchmark flags: --auto-scroll --frames <csv> --quit-after <s>
 //! --native-backdrop --hover X,Y --lightbox --modal --video-height <px>
 
@@ -279,7 +280,9 @@ fn main() {
     hydra_media::video::prepare_tls(&user_data);
     let db_name = hydra_db::paths::database_name(&hydra_core::config::api_url());
     let electron = hydra_db::paths::electron_user_data();
-    let opened = hydra_db::import::open_or_import(&user_data, electron.as_deref(), db_name);
+    let hydra = hydra_db::paths::hydra_user_data();
+    let opened = hydra_db::hydra_import::copy_once(&user_data, hydra.as_deref(), db_name)
+        .and_then(|_| hydra_db::import::open_or_import(&user_data, electron.as_deref(), db_name));
     let db = match opened {
         Ok((db, origin)) => {
             eprintln!("data: {} ({origin:?})", db.path().display());
@@ -479,7 +482,7 @@ fn main() {
             let mut options = WindowOptions::new()
                 .window_bounds(Some(window_bounds))
                 .titlebar(Some(TitlebarOptions {
-                    title: Some("Hydra".into()),
+                    title: Some(hydrant::NAME.into()),
                     appears_transparent: true,
                     // macOS: the lights centered on the 40px title bar, the
                     // first dot 14px in (the origin is the 16px-tall button
@@ -592,8 +595,6 @@ fn main() {
                 game_overlay::start(cx);
                 // the newest release's notes, once per release
                 whats_new::schedule(cx);
-                // the Electron app, uninstalled once this one runs (Windows)
-                services::electron_cleanup::start();
             };
             match &window {
                 // a next-frame callback runs as a frame starts: the second one

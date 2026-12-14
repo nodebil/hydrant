@@ -28,7 +28,7 @@ pub struct Core {
     pub api: Arc<HydraApi>,
     pub(crate) i18n: RefCell<Rc<I18n>>,
     pub loader: Loader,
-    /// `<userData>` of this app (`hydralauncher-native`, or `HYDRA_USER_DATA`).
+    /// `<userData>` of this app (`hydrant`, or `HYDRA_USER_DATA`).
     pub native_dir: PathBuf,
     /// The main window's scale factor (images decode at display size).
     pub scale: Cell<f32>,

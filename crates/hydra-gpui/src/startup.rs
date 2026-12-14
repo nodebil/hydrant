@@ -21,7 +21,7 @@ pub fn fatal(message: &str) {
         "{message}\n\nLog: {}",
         logs.map(|p| p.display().to_string()).unwrap_or_default()
     );
-    let title = "Hydra";
+    let title = hydrant::NAME;
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
@@ -133,7 +133,7 @@ pub fn install_panic_hook() {
                 ""
             };
             fatal(&format!(
-                "Hydra stopped: {message}{}{hint}",
+                "Hydrant stopped: {message}{}{hint}",
                 info.location()
                     .map(|l| format!(" ({}:{})", l.file(), l.line()))
                     .unwrap_or_default()

@@ -1,6 +1,6 @@
 # Release build of Hydra for Windows and its portable zip:
 #   Hydra-Neo-<version>-<commit>-windows-x64.zip
-#     Hydra\Hydra Neo.exe, the overlay hook DLL and Vulkan layer, the torrent bridge, the FFmpeg/dav1d DLLs,
+#     Hydrant\Hydrant.exe, the overlay hook DLL and Vulkan layer, the torrent bridge, the FFmpeg/dav1d DLLs,
 #     the Visual C++ runtime, 7-Zip and Legendary (when prepared) beside it. check-dlls.py fails the run
 #     when a program in it needs a DLL that neither the package nor Windows has.
 #
@@ -113,11 +113,11 @@ $commit = (& git -C $repo rev-parse --short HEAD 2>$null)
 $commit = if ($LASTEXITCODE -eq 0 -and $commit) { $commit.Trim() } else { "local" }
 $name = "Hydra-Neo-$version-$commit-windows-x64"
 $stage = Join-Path $OutDir $name
-$app = Join-Path $stage "Hydra"
+$app = Join-Path $stage "Hydrant"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force $app | Out-Null
 
-Copy-Item $exe (Join-Path $app "Hydra Neo.exe")
+Copy-Item $exe (Join-Path $app "Hydrant.exe")
 $overlayHook = Join-Path $TargetDir "$profileDir\hydra_overlay_hook.dll"
 if (-not (Test-Path $overlayHook)) { throw "no overlay hook at $overlayHook" }
 Copy-Item $overlayHook $app
@@ -134,7 +134,7 @@ Copy-Item (Join-Path $repo "crates\hydra-torrent\bridge\prebuilt\x64-windows-sta
 # FFmpeg, dav1d and what they link (vcpkg's runtime DLLs) are copied below,
 # with their licenses
 # The Visual C++ runtime, app-local: Windows doesn't have it until something
-# installs the redistributable, and nothing installs the zip (Hydra Neo.exe
+# installs the redistributable, and nothing installs the zip (Hydrant.exe
 # wouldn't start: "MSVCP140.dll was not found"). From the newest Visual
 # Studio, not System32: C++ built with a newer toolset than its runtime can crash.
 $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
@@ -213,7 +213,7 @@ $ffmpegNotice = @(
   "FFmpeg $ffmpegVersion is distributed under the GNU $ffmpegLicense, built by vcpkg's ffmpeg port (its build scripts and patches: $portSource).",
   "Source: https://ffmpeg.org/releases/ffmpeg-$ffmpegVersion.tar.xz",
   "License texts: ffmpeg-copyright.txt; dav1d (BSD-2-Clause), which FFmpeg uses for AV1: dav1d-copyright.txt.",
-  "The FFmpeg DLLs beside Hydra Neo.exe ($($ffmpegDlls -join ', ')) are dynamically linked and may be replaced with compatible builds."
+  "The FFmpeg DLLs beside Hydrant.exe ($($ffmpegDlls -join ', ')) are dynamically linked and may be replaced with compatible builds."
 )
 [IO.File]::WriteAllText((Join-Path $licenses "FFmpeg-NOTICE.txt"), ($ffmpegNotice -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
 # the Rust crates' licenses (cargo-about with about.toml and about.hbs). CI
