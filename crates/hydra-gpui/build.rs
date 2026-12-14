@@ -97,8 +97,11 @@ fn windows_resource(manifest: &Path) {
         .collect();
     parts.resize(4, 0);
     let numeric = format!("{},{},{},{}", parts[0], parts[1], parts[2], parts[3]);
+    // Hydrant's own names; the copyright stays with Hydra, whose code most of
+    // this is. The file is UTF-8, for the copyright sign.
     let rc = format!(
-        r#"1 ICON "{icon}"
+        r#"#pragma code_page(65001)
+1 ICON "{icon}"
 STRINGTABLE
 BEGIN
   2 "Hydrant"
@@ -117,6 +120,7 @@ BEGIN
       VALUE "FileDescription", "Hydrant"
       VALUE "FileVersion", "{version}"
       VALUE "InternalName", "Hydrant"
+      VALUE "LegalCopyright", "Copyright © HYDRA SOFTWARE LTDA"
       VALUE "OriginalFilename", "Hydrant.exe"
       VALUE "ProductName", "Hydrant"
       VALUE "ProductVersion", "{version}"
