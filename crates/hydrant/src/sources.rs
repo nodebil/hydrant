@@ -23,11 +23,12 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use crate::browser::Browser;
+use crate::gamebounty::GAMEBOUNTY;
 use crate::steamgg::STEAMGG;
 use crate::steamrip::STEAMRIP;
 use crate::titles;
 
-const SOURCES: &[&dyn Source] = &[&STEAMRIP, &STEAMGG];
+const SOURCES: &[&dyn Source] = &[&STEAMRIP, &STEAMGG, &GAMEBOUNTY];
 
 pub const TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -483,6 +484,6 @@ mod tests {
     #[test]
     fn ships_the_sources() {
         let names: Vec<_> = SOURCES.iter().map(|source| source.name()).collect();
-        assert_eq!(names, ["SteamRip", "SteamGG"]);
+        assert_eq!(names, ["SteamRip", "SteamGG", "GameBounty"]);
     }
 }

@@ -312,6 +312,14 @@ impl GamePage {
     }
 }
 
+fn title_with_build(title: &str, build: &str) -> String {
+    if build.is_empty() || title.to_lowercase().contains(&build.to_lowercase()) {
+        title.to_string()
+    } else {
+        format!("{title} (Build {build})")
+    }
+}
+
 fn result_row(index: usize, option: &Value, cx: &mut Context<GamePage>) -> AnyElement {
     let text = |key: &str| {
         let text = option.get(key).and_then(Value::as_str).unwrap_or_default();
@@ -325,6 +333,7 @@ fn result_row(index: usize, option: &Value, cx: &mut Context<GamePage>) -> AnyEl
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" - ");
+    let title = title_with_build(&text("title"), &text("build"));
     let picked = option.clone();
     keyboard_button(div().id(("live-source-result", index)).map(repack_row))
         .on_click(cx.listener(move |page, _, _, cx| page.open_settings(picked.clone(), cx)))
@@ -333,7 +342,7 @@ fn result_row(index: usize, option: &Value, cx: &mut Context<GamePage>) -> AnyEl
                 .text_size(px(theme::BUTTON_SIZE))
                 .text_color(hex(theme::MUTED))
                 .map(|d| repack_text(d, false))
-                .child(text("title")),
+                .child(title),
         )
         .child(
             div()
@@ -374,6 +383,26 @@ mod tests {
             }
         });
         (url, server)
+    }
+
+    #[test]
+    fn adds_the_build_after_the_title_once() {
+        assert_eq!(
+            title_with_build("Red Dead Redemption 2", "13773296"),
+            "Red Dead Redemption 2 (Build 13773296)"
+        );
+        assert_eq!(
+            title_with_build("Red Dead Redemption 2 Free Download (Build 1491.50)", "1491.50"),
+            "Red Dead Redemption 2 Free Download (Build 1491.50)"
+        );
+        assert_eq!(
+            title_with_build(
+                "Red Dead Redemption 2 Free Download (BUILD 1491.50 + UE UNLOCKER)",
+                "1491.50"
+            ),
+            "Red Dead Redemption 2 Free Download (BUILD 1491.50 + UE UNLOCKER)"
+        );
+        assert_eq!(title_with_build("Game", ""), "Game");
     }
 
     #[test]

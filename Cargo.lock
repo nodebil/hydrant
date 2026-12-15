@@ -619,6 +619,12 @@ dependencies = [
 
 [[package]]
 name = "base64"
+version = "0.22.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+
+[[package]]
+name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
@@ -3721,7 +3727,7 @@ name = "hydra-cloud-save"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "base64",
+ "base64 0.23.1",
  "blake3",
  "chrono",
  "dirs 7.0.0",
@@ -3755,7 +3761,7 @@ name = "hydra-core"
 version = "0.1.0"
 dependencies = [
  "aes 0.8.4",
- "base64",
+ "base64 0.23.1",
  "cbc 0.1.2",
  "chrono",
  "crc32fast",
@@ -3896,7 +3902,7 @@ name = "hydra-gpui"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "base64",
+ "base64 0.23.1",
  "chrono",
  "dirs 7.0.0",
  "embed-resource",
@@ -3986,7 +3992,7 @@ dependencies = [
 name = "hydra-launch"
 version = "0.1.0"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "hydra-capture",
  "hydra-core",
  "hydra-db",
@@ -4075,7 +4081,7 @@ name = "hydra-safe-storage"
 version = "0.1.0"
 dependencies = [
  "aes 0.8.4",
- "base64",
+ "base64 0.23.1",
  "cbc 0.1.2",
  "futures-lite",
  "hydra-db",
@@ -4114,7 +4120,7 @@ dependencies = [
 name = "hydra-theme"
 version = "0.1.0"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "chrono",
  "cssparser",
  "dom_query",
@@ -4142,7 +4148,7 @@ dependencies = [
 name = "hydra-update"
 version = "0.1.0"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "chrono",
  "hydra-core",
  "libc",
@@ -4162,6 +4168,7 @@ dependencies = [
 name = "hydrant"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "dom_query",
  "log",
  "regex",
@@ -4213,7 +4220,7 @@ version = "0.1.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ddc03d96684f9226b8a787cdb71488417b53ab5ea8fdb1dac946cb9431cc8bff"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "bytes",
  "futures-channel",
  "futures-util",
@@ -6991,7 +6998,7 @@ version = "0.13.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "16a1cfa75cc186dd73d5818e510e042e40927bccc9c236b061cea97e1eb08029"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "bytes",
  "encoding_rs",
  "futures-channel",
@@ -8862,7 +8869,7 @@ version = "0.48.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "977d0a4abdef933f424a99fe09f95576e089b90aebc6f016a3bc813762493e91"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "data-url",
  "fontdb",
  "harfrust",
@@ -10181,7 +10188,7 @@ version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "759c50ddad0ef9913bb5496cb9d509a50433a3b78cb0238d61105526589cf0e9"
 dependencies = [
- "base64",
+ "base64 0.23.1",
  "block2 0.6.2",
  "cookie",
  "crossbeam-channel",
