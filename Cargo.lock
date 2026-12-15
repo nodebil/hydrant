@@ -4164,6 +4164,7 @@ dependencies = [
  "dom_query",
  "log",
  "regex",
+ "roxmltree 0.21.2",
  "serde_json",
  "unicode-normalization",
  "url",

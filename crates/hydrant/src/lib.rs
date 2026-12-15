@@ -1,9 +1,11 @@
 use serde_json::{Map, Value};
 
 pub mod browser;
+pub mod feed;
 pub mod html;
 pub mod sources;
 pub mod steam;
+pub mod steamgg;
 pub mod steamrip;
 pub mod titles;
 

@@ -394,33 +394,9 @@ fn read_game_info(
     Ok(GameInfo {
         size: Some(size),
         build,
-        updated: page_updated(document),
+        updated: html::page_updated(document),
         links: group_links(raw_links),
     })
-}
-
-/// The post's modified (else published) time from the page's metadata.
-fn page_updated(document: &Document) -> Option<String> {
-    let properties = [
-        "meta[property='article:modified_time']",
-        "meta[property='og:updated_time']",
-        "meta[property='article:published_time']",
-    ];
-    for selector in properties {
-        if let Some(meta) = document.try_select(selector)
-            && let Some(content) = meta.first().attr("content")
-        {
-            let content = content.trim();
-            if !content.is_empty() {
-                return Some(content.to_string());
-            }
-        }
-    }
-    document
-        .try_select("time[datetime]")
-        .and_then(|times| times.first().attr("datetime"))
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
 }
 
 fn page_steam_app_id(document: &Document, in_article: bool) -> Option<u64> {
