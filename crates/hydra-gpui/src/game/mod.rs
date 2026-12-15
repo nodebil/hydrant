@@ -41,6 +41,7 @@ pub(crate) mod rich;
 mod side;
 mod side_achievements;
 pub(crate) mod side_prices;
+mod steam_info;
 mod torrent_step;
 mod torrent_tree;
 mod transfer_ui;
@@ -516,6 +517,7 @@ pub struct GamePage {
     media: Vec<MediaItem>,
     assets: Option<steam::Assets>,
     stats: Option<data::Stats>,
+    steam: steam_info::SteamInfo,
     /// The sponsored prices (side_prices.rs).
     prices: side_prices::Prices,
     hltb: Option<Vec<data::Hltb>>,
@@ -819,6 +821,7 @@ impl GamePage {
             media: Vec::new(),
             assets: None,
             stats: None,
+            steam: Default::default(),
             prices: Default::default(),
             hltb: None,
             os_fullscreen: false,
@@ -861,6 +864,7 @@ impl GamePage {
                 "pcversions",
                 "achievements",
                 "leaderboard",
+                "steam",
                 "stats",
                 "prices",
                 "screenshots",
@@ -1389,6 +1393,7 @@ impl GamePage {
                 self.apply_custom_art();
             }
             data::Msg::Stats(stats) => self.stats = Some(stats),
+            data::Msg::Steam(answer) => self.on_steam(answer),
             data::Msg::Prices { request, answer } => self.prices.answered(request, answer),
             data::Msg::Hltb(list) => self.hltb = Some(list),
             data::Msg::ProtonDb(answer) => self.protondb = Some(answer),

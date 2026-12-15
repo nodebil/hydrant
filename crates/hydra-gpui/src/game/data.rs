@@ -40,6 +40,7 @@ pub enum Msg {
     Classics(super::classics_data::Classics),
     Assets(steam::Assets),
     Stats(Stats),
+    Steam(super::steam_info::Answer),
     /// GET /games/:shop/:id/prices; `None` when there is nothing to show.
     Prices {
         request: u64,
