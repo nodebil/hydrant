@@ -25,6 +25,7 @@ mod launchbox_details;
 mod lazy;
 mod lb;
 pub(crate) mod lightbox;
+mod live_sources;
 pub(crate) mod media;
 pub(crate) mod my_screenshots;
 pub(crate) mod option_actions;
@@ -518,6 +519,7 @@ pub struct GamePage {
     assets: Option<steam::Assets>,
     stats: Option<data::Stats>,
     steam: steam_info::SteamInfo,
+    live_sources: live_sources::LiveSources,
     /// The sponsored prices (side_prices.rs).
     prices: side_prices::Prices,
     hltb: Option<Vec<data::Hltb>>,
@@ -822,6 +824,7 @@ impl GamePage {
             assets: None,
             stats: None,
             steam: Default::default(),
+            live_sources: Default::default(),
             prices: Default::default(),
             hltb: None,
             os_fullscreen: false,

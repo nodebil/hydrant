@@ -407,7 +407,7 @@ impl GamePage {
         }
     }
 
-    fn open_settings(&mut self, repack: Value, cx: &mut Context<Self>) {
+    pub(super) fn open_settings(&mut self, repack: Value, cx: &mut Context<Self>) {
         let prefs = app::preferences();
         let options = Self::settings_options(&repack, cx);
         let available: Vec<Downloader> = options
@@ -1181,6 +1181,7 @@ impl GamePage {
             .w(px(568.))
             .flex()
             .flex_col()
+            .children(self.render_live_sources(now, cx))
             .child(
                 div()
                     .flex()

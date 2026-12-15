@@ -4,6 +4,7 @@
 
 use serde_json::{Map, Value};
 
+pub mod sources;
 pub mod steam;
 
 /// The name people see.
