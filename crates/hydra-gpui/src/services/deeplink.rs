@@ -266,8 +266,6 @@ pub(crate) fn registered_to_this_exe() -> bool {
     false
 }
 
-/// Whether a handler's command (`"<exe>" "%1"`) starts another app that is
-/// still installed.
 #[cfg(any(windows, test))]
 fn handled_by_other(command: &str, exe: &std::path::Path) -> bool {
     command
@@ -373,7 +371,6 @@ mod tests {
         let hydrant = installed.with_file_name("hydrant-elsewhere.exe");
         assert!(handled_by_other(&command(&installed), &hydrant));
         assert!(!handled_by_other(&command(&installed), &installed));
-        // uninstalled, or never registered
         assert!(!handled_by_other(&command(&hydrant), &installed));
         assert!(!handled_by_other("", &installed));
     }

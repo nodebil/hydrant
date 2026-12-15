@@ -1,21 +1,12 @@
-//! What the Hydrant fork adds to Hydra. Logic lives here, so upstream's files
-//! only need small hooks and this crate's tests run without the UI's native
-//! libraries.
-
 use serde_json::{Map, Value};
 
 pub mod sources;
 pub mod steam;
 
-/// The name people see.
 pub const NAME: &str = "Hydrant";
-/// Windows groups the windows, the taskbar pin and the notifications by it.
 pub const APP_ID: &str = "dev.nodebil.hydrant";
-/// Hydrant's folder in the platform's config folder, apart from Hydra's.
 pub const DATA_FOLDER: &str = "hydrant";
 
-/// What Hydrant changes in Hydra. Each is a switch on Settings' Hydrant
-/// page, which lists [`Tweak::ALL`], and is on until the user turns it off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tweak {
     SteamInfo,
@@ -32,7 +23,6 @@ impl Tweak {
         Tweak::HideFeedback,
     ];
 
-    /// Its key in the user preferences.
     pub fn key(self) -> &'static str {
         match self {
             Tweak::SteamInfo => "hydrantSteamInfo",
@@ -42,7 +32,6 @@ impl Tweak {
         }
     }
 
-    /// Its label's translation key.
     pub fn label(self) -> &'static str {
         match self {
             Tweak::SteamInfo => "hydrant.steam_info",

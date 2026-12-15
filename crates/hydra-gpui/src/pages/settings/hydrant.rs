@@ -1,5 +1,3 @@
-//! Hydrant's settings page: a switch for each of the fork's tweaks.
-
 use ::hydrant::Tweak;
 
 use super::*;

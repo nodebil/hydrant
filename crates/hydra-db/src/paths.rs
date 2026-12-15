@@ -12,8 +12,6 @@ pub fn electron_user_data() -> Option<PathBuf> {
     platform_config_dir().map(|dir| dir.join("hydralauncher"))
 }
 
-/// The installed Hydra's data folder, which Hydrant's first run copies from.
-/// `HYDRANT_HYDRA_USER_DATA` overrides it.
 pub fn hydra_user_data() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("HYDRANT_HYDRA_USER_DATA") {
         return Some(PathBuf::from(path));

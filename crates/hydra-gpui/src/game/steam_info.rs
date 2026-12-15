@@ -1,7 +1,3 @@
-//! Hydrant: what Steam says about a Steam game, its review score and players
-//! now in the sidebar and its reviews under Hydra's own. `hydrant::steam`
-//! reads the answers.
-
 use std::collections::HashSet;
 use std::time::Instant;
 
@@ -28,7 +24,6 @@ pub(super) struct SteamInfo {
     cursor: Option<String>,
     loading: bool,
     failed: bool,
-    /// The latest reviews request; older answers are dropped.
     request: u64,
     unfolded: HashSet<String>,
 }
@@ -66,7 +61,6 @@ fn number(value: u64) -> String {
     crate::app::i18n().format_number(value as f64)
 }
 
-/// Steam's colors for a score: blue from 70%, yellow from 40%, else red.
 fn score_color(percent: u64) -> gpui::Rgba {
     hex(match percent {
         70.. => 0x66c0f4,
@@ -76,7 +70,6 @@ fn score_color(percent: u64) -> gpui::Rgba {
 }
 
 impl GamePage {
-    /// The game's Steam id while the switch is on, its data asked for once.
     fn steam_app(&mut self) -> Option<u64> {
         if self.route.shop != "steam"
             || !hydrant::Tweak::SteamInfo.is_on(&crate::services::prefs::get())
@@ -103,7 +96,6 @@ impl GamePage {
         Some(app_id)
     }
 
-    /// The next page, from the first when there is no cursor.
     fn steam_load_reviews(&mut self, app_id: u64) {
         let info = &mut self.steam;
         info.request += 1;
@@ -130,8 +122,6 @@ impl GamePage {
             Answer::Players(players) => info.players = players,
             Answer::Reviews { request, page } if request == info.request => {
                 info.loading = false;
-                // The first page: another filter's reviews stood in until now,
-                // so the page didn't jump.
                 if info.cursor.is_none() {
                     info.reviews.clear();
                 }
@@ -145,7 +135,6 @@ impl GamePage {
                         info.reviews.push(review);
                     }
                 }
-                // Steam keeps sending a cursor after the last page.
                 info.cursor = page.cursor.filter(|_| info.reviews.len() > before);
             }
             Answer::Reviews { .. } => {}
@@ -228,7 +217,6 @@ impl GamePage {
     pub(super) fn render_steam_reviews(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let app_id = self.steam_app()?;
         let info = &self.steam;
-        // A game nobody reviewed needs no section.
         if info.summary.is_none()
             && info.filter == Filter::All
             && info.reviews.is_empty()
@@ -298,7 +286,6 @@ impl GamePage {
 
         let outdated = info.loading && info.cursor.is_none();
 
-        // Far from the viewport a review is only its height (lazy.rs).
         let mut cards = Vec::new();
         for review in &self.steam.reviews {
             let part = SharedString::from(format!("steam-review:{}", review.id));
