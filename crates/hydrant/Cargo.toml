@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 serde_json.workspace = true
+log.workspace = true
 unicode-normalization = "0.1"
 url = "2"
 dom_query = "0.28"
+regex = "1"

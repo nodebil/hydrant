@@ -4,6 +4,7 @@ pub mod browser;
 pub mod html;
 pub mod sources;
 pub mod steam;
+pub mod steamrip;
 pub mod titles;
 
 pub const NAME: &str = "Hydrant";
