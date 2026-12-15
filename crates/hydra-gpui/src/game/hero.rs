@@ -844,11 +844,7 @@ impl GamePage {
                         .and_then(|id| entry.members.iter().find(|m| m.id() == id))
                         .unwrap_or(operational);
                     let downloading = hydra_core::library::is_downloading(download_member);
-                    let has_repacks = self
-                        .download
-                        .repacks_state
-                        .as_ref()
-                        .is_some_and(|r| !r.list.is_empty());
+                    let has_repacks = self.has_download_options();
                     let active = || entry.members.iter().filter(|m| !m.flag("isDeleted"));
                     // the Steam import can still download on Steam (no
                     // executable yet)
@@ -951,11 +947,7 @@ impl GamePage {
         } else {
             // not in the library: Add to library and Open download options;
             // with no repacks only Add to library
-            let has_repacks = self
-                .download
-                .repacks_state
-                .as_ref()
-                .is_some_and(|r| !r.list.is_empty());
+            let has_repacks = self.has_download_options();
             div()
                 .flex()
                 .items_center()

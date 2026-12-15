@@ -1287,7 +1287,7 @@ impl GamePage {
                 let has_path = dl
                     .as_ref()
                     .is_some_and(|d| !text(d, "downloadPath").is_empty());
-                let has_source = self.download_summary().is_some()
+                let has_source = self.has_download_options()
                     || (o.shop == "steam" && flag("hasActiveSteamImport"));
                 let deleting = o.deleting;
                 let location = dl

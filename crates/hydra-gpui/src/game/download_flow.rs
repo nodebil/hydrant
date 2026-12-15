@@ -377,7 +377,7 @@ impl GamePage {
         true
     }
 
-    fn open_settings(&mut self, repack: Value, cx: &mut Context<Self>) {
+    pub(super) fn open_settings(&mut self, repack: Value, cx: &mut Context<Self>) {
         let prefs = app::preferences();
         let token = |key: &str| {
             prefs
@@ -1172,6 +1172,7 @@ impl GamePage {
             .w(px(568.))
             .flex()
             .flex_col()
+            .children(self.render_live_sources(now, cx))
             .child(
                 div()
                     .flex()
@@ -1954,7 +1955,7 @@ fn install_on_steam(app_id: &str) {
 /// button.button--dark.repacks-modal__repack-button: 8px corners, 16px in
 /// (32px on the right, the orb's room), dimmed while pressed (0.2s); the
 /// theme's style, hover and press over it.
-fn repack_row(el: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
+pub(super) fn repack_row(el: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
     use crate::custom_theme::apply;
     const SLOT: &str = crate::custom_theme::slot::REPACK_BUTTON;
     let el = el
@@ -1975,7 +1976,7 @@ fn repack_row(el: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
 
 /// p.repacks-modal__repack-title / __repack-info: the theme's text over the
 /// native one.
-fn repack_text(el: gpui::Div, info: bool) -> gpui::Div {
+pub(super) fn repack_text(el: gpui::Div, info: bool) -> gpui::Div {
     crate::custom_theme::apply::text(
         el,
         if info {

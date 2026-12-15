@@ -1400,7 +1400,15 @@
     "steam_none": "No English reviews here.",
     "steam_failed": "Steam didn't answer.",
     "steam_retry": "Try again",
-    "steam_loading": "Loading…"
+    "steam_loading": "Loading…",
+    "live_title": "Hydrant sources",
+    "live_description": "Searched right now, each on its own site. Hydrant doesn't check these files.",
+    "live_searching": "Searching {{names}}…",
+    "live_failed": "Couldn't search {{names}}.",
+    "live_unsupported": "{{names}} only found links Hydrant can't download.",
+    "live_empty": "Nothing found for this game.",
+    "live_stop": "Stop",
+    "live_again": "Search again"
   },
   "settings": {
     "updates": "Updates",
