@@ -275,6 +275,8 @@ fn main() {
     hydra_media::images::set_cache_dir(user_data.join("Cache").join("images"));
     // FuckingFast's hidden page (its own persist:hydra-fuckingfast profile)
     services::hoster_browser::init(&user_data);
+    // Hydrant sources' hidden page: opens only when a source needs it
+    services::hydrant_browser::init(&user_data);
     // the Epic integration's session store and Legendary folders live here
     let epic_data = user_data.clone();
     // FFmpeg's OpenSSL needs the Windows certificate store as a PEM file (trailers).

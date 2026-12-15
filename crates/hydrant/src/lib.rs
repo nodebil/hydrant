@@ -1,7 +1,10 @@
 use serde_json::{Map, Value};
 
+pub mod browser;
+pub mod html;
 pub mod sources;
 pub mod steam;
+pub mod titles;
 
 pub const NAME: &str = "Hydrant";
 pub const APP_ID: &str = "dev.nodebil.hydrant";

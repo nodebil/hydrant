@@ -1,7 +1,8 @@
 use std::cell::Cell;
+use std::io::Read;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
@@ -17,13 +18,19 @@ use crate::app::{tr, tr_with};
 use crate::assets::icon;
 use crate::components::focus::keyboard_button;
 use crate::components::{ButtonTheme, button};
+use crate::services::{features, prefs};
 use crate::theme::{self, Tween, ease, hex, white};
-use crate::{services::features, ui_thread};
+use crate::ui_thread;
+
+const MAX_PAGE_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_RETRY_WAIT: Duration = Duration::from_secs(10);
 
 pub(super) struct LiveSources {
     drawer: Tween,
     height: Rc<Cell<f32>>,
     generation: u64,
+    running: Option<sources::Search>,
+    started: Instant,
     searched: bool,
     searching: Vec<&'static str>,
     failed: Vec<&'static str>,
@@ -37,6 +44,8 @@ impl Default for LiveSources {
             drawer: Tween::new(0.0, 300.0, ease),
             height: Rc::default(),
             generation: 0,
+            running: None,
+            started: Instant::now(),
             searched: false,
             searching: Vec::new(),
             failed: Vec::new(),
@@ -49,16 +58,19 @@ impl Default for LiveSources {
 impl LiveSources {
     fn finished(&mut self, name: &'static str, result: Result<Vec<Value>, String>) {
         self.searching.retain(|n| *n != name);
+        let ms = self.started.elapsed().as_millis();
         match result {
             Err(error) => {
-                log::warn!("[Hydrant] {name} could not search: {error}");
+                log::warn!("[Hydrant] {name} could not search ({ms} ms): {error}");
                 self.failed.push(name);
             }
             Ok(options) => {
-                let any = !options.is_empty();
+                let count = options.len();
                 let multipart = features::enabled("MULTIPART_HOSTER_DOWNLOADS");
                 let options = repacks::filter_downloadable(options, multipart);
-                if any && options.is_empty() {
+                let usable = options.len();
+                log::info!("[Hydrant] {name}: {usable} of {count} results usable ({ms} ms)");
+                if count > 0 && usable == 0 {
                     self.unsupported.push(name);
                 }
                 self.found.extend(options);
@@ -67,8 +79,60 @@ impl LiveSources {
     }
 }
 
+fn turned_on() -> Vec<&'static dyn sources::Source> {
+    let mut sources = sources::all();
+    if !sources.is_empty() {
+        let preferences = prefs::get();
+        sources.retain(|source| sources::is_on(source.name(), &preferences));
+    }
+    sources
+}
+
 fn available(shop: &str) -> bool {
-    shop != "custom" && !sources::all().is_empty()
+    shop != "custom" && !turned_on().is_empty()
+}
+
+fn fetch(url: &str) -> Result<String, String> {
+    let mut wait = Duration::from_millis(500);
+    for _ in 0..2 {
+        match try_fetch(url, wait) {
+            Err((_, Some(asked))) => std::thread::sleep(asked),
+            result => return result.map_err(|(error, _)| error),
+        }
+        wait *= 2;
+    }
+    try_fetch(url, wait).map_err(|(error, _)| error)
+}
+
+fn try_fetch(url: &str, wait: Duration) -> Result<String, (String, Option<Duration>)> {
+    let response = hydra_store::http_client()
+        .get(url)
+        .send()
+        .map_err(|error| {
+            let again = error.is_timeout() || error.is_connect();
+            (error.to_string(), again.then_some(wait))
+        })?;
+    let status = response.status();
+    if !status.is_success() {
+        let asked = response
+            .headers()
+            .get("retry-after")
+            .and_then(|value| value.to_str().ok()?.parse().ok())
+            .map(Duration::from_secs);
+        let wait = asked.unwrap_or(wait);
+        let busy = matches!(status.as_u16(), 408 | 425 | 429 | 500 | 502 | 503 | 504);
+        let again = busy && wait <= MAX_RETRY_WAIT;
+        return Err((format!("HTTP {status} for {url}"), again.then_some(wait)));
+    }
+    let mut page = Vec::new();
+    response
+        .take(MAX_PAGE_BYTES + 1)
+        .read_to_end(&mut page)
+        .map_err(|error| (error.to_string(), None))?;
+    if page.len() as u64 > MAX_PAGE_BYTES {
+        return Err((format!("{url} is too large for a page"), None));
+    }
+    Ok(String::from_utf8_lossy(&page).into_owned())
 }
 
 fn names(key: &str, names: &[&str]) -> Option<SharedString> {
@@ -85,9 +149,10 @@ impl GamePage {
     }
 
     fn search_live_sources(&mut self, cx: &mut Context<Self>) {
-        let sources = sources::all();
+        let sources = turned_on();
         let live = &mut self.live_sources;
         live.generation += 1;
+        live.started = Instant::now();
         live.searched = true;
         live.searching = sources.iter().map(|source| source.name()).collect();
         live.failed.clear();
@@ -99,19 +164,12 @@ impl GamePage {
             object_id: self.route.object_id.clone(),
             title: self.title.to_string(),
         };
-        let get = |url: &str| {
-            hydra_store::http_client()
-                .get(url)
-                .send()
-                .and_then(|r| r.error_for_status())
-                .and_then(|r| r.text())
-                .map_err(|error| error.to_string())
-        };
         let weak = cx.entity().downgrade();
-        sources::search(
+        self.live_sources.running = Some(sources::search(
             sources,
             game,
-            Arc::new(get),
+            Arc::new(fetch),
+            crate::services::hydrant_browser::browser(),
             sources::TIMEOUT,
             move |name, result| {
                 let weak = weak.clone();
@@ -124,7 +182,7 @@ impl GamePage {
                     });
                 });
             },
-        );
+        ));
         cx.notify();
     }
 
@@ -193,6 +251,7 @@ impl GamePage {
                     .label(tr("hydrant.live_stop"))
                     .on_click(cx.listener(|page: &mut GamePage, _, _, cx| {
                         page.live_sources.generation += 1;
+                        page.live_sources.running = None;
                         page.live_sources.searching.clear();
                         cx.notify();
                     }))
@@ -283,4 +342,60 @@ fn result_row(index: usize, option: &Value, cx: &mut Context<GamePage>) -> AnyEl
                 .child(info),
         )
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
+    use super::*;
+
+    fn serve(answers: &[(&str, &str)]) -> (String, std::thread::JoinHandle<()>) {
+        hydra_store::init_tls();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let answers: Vec<String> = answers
+            .iter()
+            .map(|(head, body)| {
+                let length = body.len();
+                format!(
+                    "HTTP/1.1 {head}\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}"
+                )
+            })
+            .collect();
+        let server = std::thread::spawn(move || {
+            for answer in answers {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = BufReader::new(stream.try_clone().unwrap()).lines();
+                while request.next().is_some_and(|line| !line.unwrap().is_empty()) {}
+                let _ = stream.write_all(answer.as_bytes());
+            }
+        });
+        (url, server)
+    }
+
+    #[test]
+    fn fetch_retries_a_busy_site_and_nothing_else() {
+        let busy = ("503 Busy\r\nretry-after: 0", "");
+        let (url, server) = serve(&[busy, busy, ("200 OK", "page")]);
+        assert_eq!(fetch(&url).unwrap(), "page");
+        server.join().unwrap();
+
+        let (url, server) = serve(&[("404 Not Found", "")]);
+        assert!(fetch(&url).unwrap_err().contains("404"));
+        server.join().unwrap();
+
+        let (url, server) = serve(&[("429 Slow Down\r\nretry-after: 3600", "")]);
+        assert!(fetch(&url).unwrap_err().contains("429"));
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn fetch_refuses_files() {
+        let file = "x".repeat(MAX_PAGE_BYTES as usize + 1);
+        let (url, server) = serve(&[("200 OK", &file)]);
+        assert!(fetch(&url).unwrap_err().contains("too large"));
+        server.join().unwrap();
+    }
 }
