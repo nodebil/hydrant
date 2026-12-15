@@ -121,6 +121,7 @@ fn create(cx: &mut App) {
         Box::new(move |builder| {
             builder
                 .with_url("about:blank")
+                .with_user_agent(browser::USER_AGENT)
                 .with_devtools(false)
                 .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
                 .with_download_started_handler(|_, _| false)

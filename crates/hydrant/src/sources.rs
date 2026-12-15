@@ -23,9 +23,10 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use crate::browser::Browser;
+use crate::steamrip::STEAMRIP;
 use crate::titles;
 
-const SOURCES: &[&dyn Source] = &[];
+const SOURCES: &[&dyn Source] = &[&STEAMRIP];
 
 pub const TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -45,6 +46,8 @@ pub struct Entry {
     pub size: Option<String>,
     /// "2026-12-15T00:00:00.000Z"
     pub uploaded: Option<String>,
+    /// "25827938"
+    pub build: Option<String>,
 }
 
 pub type Get = dyn Fn(&str) -> Result<String, String> + Send + Sync;
@@ -56,6 +59,10 @@ pub struct Tools {
 }
 
 impl Tools {
+    pub fn new(get: Arc<Get>, browser: Arc<dyn Browser>) -> Self {
+        Self { get, browser }
+    }
+
     /// Fetches a page's text. Retries busy sites, caps the size and stops when
     /// the search is dropped.
     pub fn get(&self, url: &str) -> Result<String, String> {
@@ -256,6 +263,7 @@ fn option(source: &str, entry: Entry) -> Option<Value> {
             "unavailableUris": [],
             "fileSize": entry.size,
             "uploadDate": entry.uploaded,
+            "build": entry.build,
             "downloadSourceName": source,
         })
     })
@@ -277,6 +285,7 @@ impl Source for Example {
             ]],
             size: Some("59 MB".into()),
             uploaded: Some("2008-05-20T00:00:00.000Z".into()),
+            build: None,
         }])
     }
 }
@@ -471,7 +480,8 @@ mod tests {
     }
 
     #[test]
-    fn ships_no_sources() {
-        assert!(SOURCES.is_empty());
+    fn ships_steamrip() {
+        let names: Vec<_> = SOURCES.iter().map(|source| source.name()).collect();
+        assert_eq!(names, ["SteamRip"]);
     }
 }

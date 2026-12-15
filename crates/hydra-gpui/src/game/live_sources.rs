@@ -107,6 +107,7 @@ fn fetch(url: &str) -> Result<String, String> {
 fn try_fetch(url: &str, wait: Duration) -> Result<String, (String, Option<Duration>)> {
     let response = hydra_store::http_client()
         .get(url)
+        .header("user-agent", hydrant::browser::USER_AGENT)
         .send()
         .map_err(|error| {
             let again = error.is_timeout() || error.is_connect();
@@ -319,7 +320,7 @@ fn result_row(index: usize, option: &Value, cx: &mut Context<GamePage>) -> AnyEl
     let uploaded = hydra_core::library::parse_iso_millis(&text("uploadDate"))
         .map(|ms| hydra_i18n::date::format_date(crate::app::i18n().language(), ms))
         .unwrap_or_default();
-    let info = [text("downloadSourceName"), text("fileSize"), uploaded]
+    let info = [text("fileSize"), text("downloadSourceName"), uploaded]
         .into_iter()
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()

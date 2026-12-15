@@ -253,6 +253,7 @@ fn run_helper(profile: Option<PathBuf>) -> anyhow::Result<()> {
     let mut context = wry::WebContext::new(profile);
     let webview = wry::WebViewBuilder::new_with_web_context(&mut context)
         .with_url("about:blank")
+        .with_user_agent(hydrant::browser::USER_AGENT)
         .with_devtools(false)
         .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
         .with_navigation_handler(move |url| {

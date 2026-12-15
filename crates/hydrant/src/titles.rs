@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
+use std::sync::LazyLock;
 
+use regex::Regex;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 const IGNORED: &[&str] = &[
@@ -22,6 +24,9 @@ const IGNORED: &[&str] = &[
     "limited",
     "of",
     "premium",
+    "remake",
+    "remaster",
+    "remastered",
     "special",
     "standard",
     "the",
@@ -46,6 +51,38 @@ pub fn similarity(wanted: &str, found: &str) -> f32 {
     shared * shared / (wanted.len() * found.len()) as f32
 }
 
+/// The title's search terms: lowercase, without editions, versions, years or
+/// numbers that look like builds.
+pub fn normalized(title: &str) -> String {
+    tokens(title).join(" ")
+}
+
+/// A match close enough to be the same game.
+pub fn confident(wanted: &str, found: &str) -> bool {
+    similarity(wanted, found) >= 0.8
+}
+
+/// A Steam app id from a store, community, SteamDB or run-game URL, or one of
+/// the query parameters.
+pub fn steam_app_id(value: &str) -> Option<u64> {
+    static PATTERNS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+        [
+            r"store\.steampowered\.com/app/(\d+)",
+            r"steamcommunity\.com/app/(\d+)",
+            r"steamdb\.info/app/(\d+)",
+            r"steam://rungameid/(\d+)",
+            r"[?&](?:appid|steamAppId)=(\d+)",
+        ]
+        .into_iter()
+        .map(|pattern| Regex::new(&format!("(?i){pattern}")).expect("Steam app id pattern"))
+        .collect()
+    });
+    PATTERNS.iter().find_map(|pattern| {
+        let digits = pattern.captures(value)?.get(1)?.as_str();
+        digits.parse::<u64>().ok().filter(|id| *id > 0)
+    })
+}
+
 fn is_number(word: &str) -> bool {
     word.bytes().all(|b| b.is_ascii_digit())
 }
@@ -57,7 +94,7 @@ fn release_year(title: &str) -> Option<&str> {
     })
 }
 
-fn words(title: &str) -> BTreeSet<String> {
+fn tokens(title: &str) -> Vec<String> {
     let title = match release_year(title) {
         Some(year) => title
             .replace(&format!("({year})"), " ")
@@ -69,7 +106,7 @@ fn words(title: &str) -> BTreeSet<String> {
         .filter(|c| !is_combining_mark(*c) && !matches!(c, '\'' | '’' | ','))
         .flat_map(char::to_lowercase)
         .collect();
-    let mut words = BTreeSet::new();
+    let mut tokens = Vec::new();
     let mut after_build = false;
     for token in title.split(|c: char| !c.is_alphanumeric() && c != '.') {
         let token = token.trim_matches('.');
@@ -84,10 +121,13 @@ fn words(title: &str) -> BTreeSet<String> {
             continue;
         }
         let parts = token.split('.').filter(|part| !IGNORED.contains(part));
-        words.extend(parts.map(str::to_string));
+        tokens.extend(parts.filter(|part| !part.is_empty()).map(str::to_string));
     }
-    words.remove("");
-    words
+    tokens
+}
+
+fn words(title: &str) -> BTreeSet<String> {
+    tokens(title).into_iter().collect()
 }
 
 #[cfg(test)]
@@ -127,5 +167,36 @@ mod tests {
         }
         let soundtrack = similarity("Stardew Valley", "Stardew Valley Soundtrack");
         assert!(soundtrack > 0.0 && soundtrack < 1.0);
+    }
+
+    #[test]
+    fn normalizes_titles_for_search() {
+        assert_eq!(normalized("ELDEN RING"), "elden ring");
+        assert_eq!(
+            normalized("Marvel's Spider-Man Remastered"),
+            "marvels spider man"
+        );
+        assert_eq!(
+            normalized("The Witcher 3: Wild Hunt GOTY Edition (2015)"),
+            "witcher 3 wild hunt"
+        );
+        assert!(confident("ELDEN RING", "Elden Ring Deluxe Edition"));
+        assert!(!confident("ELDEN RING", "Elden Ring Nightreign"));
+    }
+
+    #[test]
+    fn reads_steam_app_ids() {
+        assert_eq!(
+            steam_app_id("//steamdb.info/app/1245620/patchnotes/"),
+            Some(1245620)
+        );
+        assert_eq!(
+            steam_app_id("https://store.steampowered.com/app/413150/Stardew_Valley/"),
+            Some(413150)
+        );
+        assert_eq!(steam_app_id("steam://rungameid/1817070"), Some(1817070));
+        assert_eq!(steam_app_id("https://example.com/?appid=42"), Some(42));
+        assert_eq!(steam_app_id("https://example.com/?appid=0"), None);
+        assert_eq!(steam_app_id("not a link"), None);
     }
 }
