@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
@@ -16,7 +16,7 @@ use tokio::sync::{mpsc as async_mpsc, oneshot};
 use tokio::time::{Instant, timeout, timeout_at};
 use wry::WebViewBuilderExtUnix;
 
-const ARG: &str = "--hoster-page-helper";
+pub(crate) const PAGE_HELPER_ARG: &str = "--hoster-page-helper";
 
 static BROWSER: OnceLock<Arc<HelperBrowser>> = OnceLock::new();
 
@@ -25,6 +25,10 @@ type Reply = Result<String, String>;
 #[derive(Deserialize, Serialize)]
 enum Request {
     Load(String),
+    LoadAllowed {
+        url: String,
+        hosts: Vec<String>,
+    },
     Eval(String),
 }
 
@@ -169,7 +173,7 @@ struct Helper {
 impl Helper {
     fn start(profile: &Path) -> io::Result<Self> {
         let mut child = Command::from(hydra_core::process::command(std::env::current_exe()?))
-            .arg(ARG)
+            .arg(PAGE_HELPER_ARG)
             .arg(profile)
             .env("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
             .env("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
@@ -218,7 +222,7 @@ impl Helper {
 
 pub fn run_if_requested() {
     let mut args = std::env::args_os().skip(1);
-    if args.next().as_deref() != Some(std::ffi::OsStr::new(ARG)) {
+    if args.next().as_deref() != Some(std::ffi::OsStr::new(PAGE_HELPER_ARG)) {
         return;
     }
     let profile = args.next().map(PathBuf::from);
@@ -242,11 +246,26 @@ fn run_helper(profile: Option<PathBuf>) -> anyhow::Result<()> {
 
     let finished = Rc::new(Cell::new(false));
     let on_finished = finished.clone();
+    // The hosts a `LoadAllowed` page may visit; empty allows anything (the
+    // hoster page's own loads set no list).
+    let allowed = Rc::new(RefCell::new(Vec::<String>::new()));
+    let nav_allowed = allowed.clone();
     let mut context = wry::WebContext::new(profile);
     let webview = wry::WebViewBuilder::new_with_web_context(&mut context)
         .with_url("about:blank")
         .with_devtools(false)
         .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
+        .with_navigation_handler(move |url| {
+            if url == "about:blank" {
+                return true;
+            }
+            let allowed = nav_allowed.borrow();
+            allowed.is_empty()
+                || hydrant::browser::url_allowed(
+                    &url,
+                    &allowed.iter().map(String::as_str).collect::<Vec<_>>(),
+                )
+        })
         .with_on_page_load_handler(move |event, url| {
             if matches!(event, wry::PageLoadEvent::Finished) && url != "about:blank" {
                 on_finished.set(true);
@@ -277,6 +296,15 @@ fn run_helper(profile: Option<PathBuf>) -> anyhow::Result<()> {
         }
         match requests.try_recv() {
             Ok(Request::Load(url)) => {
+                allowed.borrow_mut().clear();
+                finished.set(false);
+                match webview.load_url(&url) {
+                    Ok(()) => loading = true,
+                    Err(error) => reply(Err(error.to_string()))?,
+                }
+            }
+            Ok(Request::LoadAllowed { url, hosts }) => {
+                *allowed.borrow_mut() = hosts;
                 finished.set(false);
                 match webview.load_url(&url) {
                     Ok(()) => loading = true,
