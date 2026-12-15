@@ -15,6 +15,7 @@ export enum Downloader {
   ArchiveOrg = 14,
   Epic = 15,
   FileKeeper = 16,
+  MegaDB = 20,
 }
 
 export enum DownloadSourceStatus {

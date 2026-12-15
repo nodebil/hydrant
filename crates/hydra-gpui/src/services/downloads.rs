@@ -216,6 +216,7 @@ fn downloader_code(downloader: Downloader) -> &'static str {
         Downloader::ArchiveOrg => "archive_org",
         Downloader::Epic => "epic",
         Downloader::FileKeeper => "filekeeper",
+        Downloader::MegaDB => "megadb",
     }
 }
 
