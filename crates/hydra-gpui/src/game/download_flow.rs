@@ -390,7 +390,6 @@ impl GamePage {
             premiumize_token: token("premiumizeApiToken"),
             all_debrid_token: token("allDebridApiToken"),
             torbox_token: token("torBoxApiToken"),
-            subscription: app::session(cx).read(cx).has_subscription,
             premiumize_feature: features::downloader_enabled(Downloader::Premiumize),
             all_debrid_feature: features::downloader_enabled(Downloader::AllDebrid),
         };
@@ -1383,14 +1382,7 @@ impl GamePage {
             let (state, tip) = if o.available {
                 (0, "game_details.downloader_online")
             } else if o.not_configured {
-                (
-                    2,
-                    if o.downloader == Downloader::VikingFile {
-                        "game_details.downloader_requires_hydra_cloud"
-                    } else {
-                        "game_details.downloader_not_configured"
-                    },
-                )
+                (2, "game_details.downloader_not_configured")
             } else {
                 (1, "game_details.downloader_offline")
             };
@@ -1433,8 +1425,6 @@ impl GamePage {
                             Downloader::RealDebrid | Downloader::Premiumize | Downloader::AllDebrid
                         ) {
                             page.download.debrid_info = Some(ModalAnim::opening());
-                        } else if option.downloader == Downloader::VikingFile {
-                            crate::hydra_cloud::show("vikingfile");
                         }
                         cx.notify();
                         return;
@@ -1505,25 +1495,6 @@ impl GamePage {
                             .child(tr("game_details.recommended")),
                     )
                 })
-                .when(
-                    !selected && o.downloader == Downloader::VikingFile && o.not_configured,
-                    |d| {
-                        // linear-gradient(270deg, #0d8f8f 50%, #0f5ea8 100%)
-                        d.child(
-                            div()
-                                .px(px(8.))
-                                .rounded(px(4.))
-                                .bg(gpui::linear_gradient(
-                                    270.,
-                                    gpui::linear_color_stop(hex(0x0d8f8f), 0.5),
-                                    gpui::linear_color_stop(hex(0x0f5ea8), 1.0),
-                                ))
-                                .text_size(px(theme::SMALL_SIZE))
-                                .text_color(hex(0xffffff))
-                                .child("Hydra Cloud"),
-                        )
-                    },
-                )
                 .into_any_element()
         });
         let rows: Vec<AnyElement> = rows.collect();

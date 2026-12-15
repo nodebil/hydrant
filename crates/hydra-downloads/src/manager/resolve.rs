@@ -27,6 +27,16 @@ const PREFLIGHT_TIMEOUT: Duration = Duration::from_millis(15_000);
 const DEFAULT_REAL_DEBRID_CONNECTIONS: usize = 4;
 const REAL_DEBRID_MAX_CONNECTIONS: usize = 8;
 const GOFILE_RANGE_SIZE: u64 = crate::http::MAX_PARALLEL_RANGE_SIZE;
+/// VikingFile counts range requests; 8 MiB chunks got an IP banned for an hour.
+const VIKINGFILE_PARALLEL_RANGE_SIZE: u64 = 1024 * 1024 * 1024;
+
+/// Hosters that need bigger range requests than the default tuning.
+pub(crate) fn hoster_parallel_range_size(downloader: Downloader) -> Option<u64> {
+    match downloader {
+        Downloader::VikingFile => Some(VIKINGFILE_PARALLEL_RANGE_SIZE),
+        _ => None,
+    }
+}
 
 /// A download's direct link, file name and HTTP options.
 #[derive(Clone, Debug, Default)]
@@ -243,7 +253,11 @@ impl Manager {
             Downloader::Mediafire => simple(hosters::mediafire::download_url(&uri).await?),
             Downloader::VikingFile => {
                 log::info!("[DownloadManager] Processing VikingFile download for URI: {uri}");
-                simple(hosters::vikingfile::download_url(ctx, &uri).await?)
+                let url = hosters::vikingfile::download_url(&uri).await?;
+                let filename = resolve_filename(resuming, &uri, &url);
+                let mut options = JsOptions::new(url, &path, filename);
+                options.parallel_range_size = hoster_parallel_range_size(downloader);
+                Some(options)
             }
             Downloader::Rootz => simple(hosters::rootz::download_url(&uri).await?),
             Downloader::FileKeeper => {
@@ -777,5 +791,25 @@ impl Manager {
                 other => crate::errors::describe(&other, downloader),
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vikingfile_uses_one_gib_parallel_ranges() {
+        assert_eq!(
+            hoster_parallel_range_size(Downloader::VikingFile),
+            Some(1024 * 1024 * 1024)
+        );
+        for downloader in [
+            Downloader::Gofile,
+            Downloader::MegaDB,
+            Downloader::RealDebrid,
+        ] {
+            assert_eq!(hoster_parallel_range_size(downloader), None);
+        }
     }
 }

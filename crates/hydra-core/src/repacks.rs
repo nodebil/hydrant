@@ -399,7 +399,6 @@ pub struct OptionsContext {
     pub premiumize_token: bool,
     pub all_debrid_token: bool,
     pub torbox_token: bool,
-    pub subscription: bool,
     pub premiumize_feature: bool,
     pub all_debrid_feature: bool,
 }
@@ -437,7 +436,6 @@ pub fn download_options(repack: &Map<String, Value>, ctx: &OptionsContext) -> Ve
                 Downloader::Premiumize => ctx.premiumize_token,
                 Downloader::AllDebrid => ctx.all_debrid_token,
                 Downloader::TorBox => ctx.torbox_token,
-                Downloader::VikingFile => ctx.subscription,
                 _ => true,
             };
             Some(DownloadOption {

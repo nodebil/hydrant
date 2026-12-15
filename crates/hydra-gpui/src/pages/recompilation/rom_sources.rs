@@ -415,7 +415,6 @@ impl RecompilationPage {
             premiumize_token: token("premiumizeApiToken"),
             all_debrid_token: token("allDebridApiToken"),
             torbox_token: token("torBoxApiToken"),
-            subscription: app::session(cx).read(cx).has_subscription,
             premiumize_feature: features::downloader_enabled(Downloader::Premiumize),
             all_debrid_feature: features::downloader_enabled(Downloader::AllDebrid),
         };

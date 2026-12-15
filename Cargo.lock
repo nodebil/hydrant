@@ -3805,6 +3805,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "data-encoding",
+ "dom_query",
  "form_urlencoded",
  "fs2",
  "hydra-archive",
