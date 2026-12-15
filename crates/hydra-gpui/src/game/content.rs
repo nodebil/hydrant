@@ -204,6 +204,7 @@ impl GamePage {
         } else {
             None
         };
+        let steam_reviews = self.lazy_part("steam-reviews", |p| p.render_steam_reviews(cx));
         let reviews_anchor = self.reviews_anchor.clone();
         let prompt = self.render_review_prompt(column, now, cx);
         let _ = content_w;
@@ -230,6 +231,7 @@ impl GamePage {
             .child(div().w(px(column)).children(description))
             .children(similar.map(|s| div().w(px(column)).child(s)))
             .children(reviews.map(|r| track_bounds(div().w(px(column)).child(r), &reviews_anchor)))
+            .children(steam_reviews.map(|r| div().w(px(column)).child(r)))
     }
 
     fn render_gallery(

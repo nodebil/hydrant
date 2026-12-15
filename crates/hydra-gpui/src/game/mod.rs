@@ -40,6 +40,7 @@ mod reviews;
 pub(crate) mod rich;
 mod side;
 mod side_achievements;
+mod steam_info;
 mod torrent_step;
 mod torrent_tree;
 mod transfer_ui;
@@ -480,6 +481,7 @@ pub struct GamePage {
     media: Vec<MediaItem>,
     assets: Option<steam::Assets>,
     stats: Option<data::Stats>,
+    steam: steam_info::SteamInfo,
     hltb: Option<Vec<data::Hltb>>,
     /// The viewer is fullscreen, and whether it made the window fullscreen.
     os_fullscreen: bool,
@@ -781,6 +783,7 @@ impl GamePage {
             media: Vec::new(),
             assets: None,
             stats: None,
+            steam: Default::default(),
             hltb: None,
             os_fullscreen: false,
             os_fullscreen_ours: false,
@@ -822,6 +825,7 @@ impl GamePage {
                 "pcversions",
                 "achievements",
                 "leaderboard",
+                "steam",
                 "stats",
                 "screenshots",
                 "hltb",
@@ -1321,6 +1325,7 @@ impl GamePage {
                 self.apply_custom_art();
             }
             data::Msg::Stats(stats) => self.stats = Some(stats),
+            data::Msg::Steam(answer) => self.on_steam(answer),
             data::Msg::Hltb(list) => self.hltb = Some(list),
             data::Msg::ProtonDb(answer) => self.protondb = Some(answer),
             data::Msg::Similar(list) => self.similar = Some(list),

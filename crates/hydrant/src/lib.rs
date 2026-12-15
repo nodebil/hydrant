@@ -4,6 +4,8 @@
 
 use serde_json::{Map, Value};
 
+pub mod steam;
+
 /// The name people see.
 pub const NAME: &str = "Hydrant";
 /// Windows groups the windows, the taskbar pin and the notifications by it.
@@ -11,17 +13,19 @@ pub const APP_ID: &str = "dev.nodebil.hydrant";
 /// Hydrant's folder in the platform's config folder, apart from Hydra's.
 pub const DATA_FOLDER: &str = "hydrant";
 
-/// Parts of Hydra that Hydrant hides. Each is a switch on Settings' Hydrant
+/// What Hydrant changes in Hydra. Each is a switch on Settings' Hydrant
 /// page, which lists [`Tweak::ALL`], and is on until the user turns it off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tweak {
+    SteamInfo,
     HideLeaderboards,
     HideRankingCard,
     HideFeedback,
 }
 
 impl Tweak {
-    pub const ALL: [Tweak; 3] = [
+    pub const ALL: [Tweak; 4] = [
+        Tweak::SteamInfo,
         Tweak::HideLeaderboards,
         Tweak::HideRankingCard,
         Tweak::HideFeedback,
@@ -30,6 +34,7 @@ impl Tweak {
     /// Its key in the user preferences.
     pub fn key(self) -> &'static str {
         match self {
+            Tweak::SteamInfo => "hydrantSteamInfo",
             Tweak::HideLeaderboards => "hydrantHideLeaderboards",
             Tweak::HideRankingCard => "hydrantHideRankingCard",
             Tweak::HideFeedback => "hydrantHideFeedback",
@@ -39,6 +44,7 @@ impl Tweak {
     /// Its label's translation key.
     pub fn label(self) -> &'static str {
         match self {
+            Tweak::SteamInfo => "hydrant.steam_info",
             Tweak::HideLeaderboards => "hydrant.hide_leaderboards",
             Tweak::HideRankingCard => "hydrant.hide_ranking_card",
             Tweak::HideFeedback => "hydrant.hide_feedback",

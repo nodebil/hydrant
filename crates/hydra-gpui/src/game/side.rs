@@ -322,6 +322,11 @@ impl GamePage {
             sections.push(section);
         }
 
+        // ---- Steam (steam_info.rs)
+        if let Some(section) = self.lazy_part("steam", |p| p.render_steam_card(now, cx)) {
+            sections.push(section);
+        }
+
         // ---- stats
         if !self.lazy.near("stats") {
             sections.push(self.lazy.placeholder("stats"));

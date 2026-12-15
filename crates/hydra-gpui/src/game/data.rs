@@ -40,6 +40,7 @@ pub enum Msg {
     Classics(super::classics_data::Classics),
     Assets(steam::Assets),
     Stats(Stats),
+    Steam(super::steam_info::Answer),
     Hltb(Vec<Hltb>),
     /// GET /games/:shop/:id/protondb (Linux only); `None` when there is none.
     ProtonDb(Option<ProtonDb>),
