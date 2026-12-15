@@ -1,8 +1,3 @@
-//! Hydrant's first run: a one-time copy of the installed Hydra's database.
-//!
-//! Hydra's own files are only read. The copy must not go on with what Hydra
-//! is still doing, since both apps can run at once and write the same files.
-
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::Path;
@@ -12,8 +7,6 @@ use serde_json::{Map, Value, json};
 use crate::local_storage::copy_dir_without_lock;
 use crate::{Db, Error, Result, keys};
 
-/// Copies `<hydra>/<db name>` to `<native>/<db name>` when Hydrant has no
-/// database yet and Hydra has one. Returns whether it did.
 pub fn copy_once(native_dir: &Path, hydra_dir: Option<&Path>, db_name: &str) -> Result<bool> {
     let target = native_dir.join(db_name);
     let source = hydra_dir.map(|dir| dir.join(db_name));
@@ -22,7 +15,6 @@ pub fn copy_once(native_dir: &Path, hydra_dir: Option<&Path>, db_name: &str) -> 
     }) else {
         return Ok(false);
     };
-    // Renamed once it is complete, so a crash or a bad copy starts over.
     let staging = native_dir.join(format!("{db_name}.from-hydra"));
     copy_live(&source, &staging)?;
     let db = Db::open(&staging)?;
@@ -55,8 +47,6 @@ fn file_names(dir: &Path) -> Result<BTreeSet<OsString>> {
         .map_err(|error| Error(format!("{}: {error}", dir.display())))
 }
 
-/// Downloads wait for the user, seeds stay with Hydra, and starting with the
-/// system is asked for again.
 fn detach(db: &Db) -> Result<()> {
     for (key, mut download) in db.entries::<Map<String, Value>>(keys::DOWNLOADS)? {
         let status = match download.get("status").and_then(Value::as_str) {
@@ -93,7 +83,6 @@ mod tests {
 
         assert!(!copy_once(&hydrant, Some(&hydra), "db").unwrap());
 
-        // open for the whole test, as in a running Hydra
         let original = Db::open(hydra.join("db")).unwrap();
         let game = json!({"title": "Game"});
         let preferences = json!({"runAtStartup": true, "language": "pl"});
@@ -120,7 +109,6 @@ mod tests {
             copy.get::<Value>(keys::USER_PREFERENCES).unwrap(),
             json!({"runAtStartup": false, "language": "pl"})
         );
-        // Hydra's own data is as it was, and nothing is copied twice
         assert_eq!(read(&original, keys::DOWNLOADS, "a"), active);
         assert_eq!(read(&original, keys::DOWNLOADS, "b"), seeding);
         assert!(!copy_once(&hydrant, Some(&hydra), "db").unwrap());

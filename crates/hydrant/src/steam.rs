@@ -1,12 +1,6 @@
-//! Steam's public review and player count answers. Neither needs a key.
-
 use serde_json::{Value, json};
 
-/// Takes its parameters as JSON in `input_json` ([`summary_query`],
-/// [`reviews_query`]). It replaced store.steampowered.com/appreviews, which
-/// Valve turned off in October 2026.
 pub const REVIEWS_URL: &str = "https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/";
-/// Takes the game as `appid`.
 pub const PLAYERS_URL: &str =
     "https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/";
 
@@ -24,12 +18,10 @@ pub enum Filter {
     Negative,
 }
 
-/// Every language's reviews from Steam buyers: the totals on the store page.
 pub fn summary_query(app_id: u64) -> Value {
     json!({ "appid": app_id, "languages": ["all"], "num_per_page": 1 })
 }
 
-/// A page of the most helpful English reviews; an empty `cursor` is the first.
 pub fn reviews_query(app_id: u64, filter: Filter, cursor: &str) -> Value {
     json!({
         "appid": app_id,
@@ -42,20 +34,17 @@ pub fn reviews_query(app_id: u64, filter: Filter, cursor: &str) -> Value {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Summary {
-    /// Steam's verdict, such as "Very Positive".
     pub label: String,
     pub positive: u64,
     pub total: u64,
 }
 
 impl Summary {
-    /// Rounded down, as on the store page.
     pub fn percent(&self) -> u64 {
         self.positive * 100 / self.total.max(1)
     }
 }
 
-/// `None` for a game without reviews.
 pub fn parse_summary(body: &Value) -> Option<Summary> {
     let summary = body.pointer("/response/query_summary")?;
     let total = summary.get("total_reviews")?.as_u64().filter(|n| *n > 0)?;
@@ -83,7 +72,6 @@ impl Review {
         format!("https://steamcommunity.com/profiles/{author}/recommended/{app_id}/")
     }
 
-    /// The start of a long review; `None` when it is short enough as it is.
     pub fn excerpt(&self) -> Option<String> {
         const CHARS: usize = 500;
         const LINES: usize = 8;
@@ -91,7 +79,6 @@ impl Review {
         let chars = text.char_indices().nth(CHARS).map(|(at, _)| at);
         let lines = text.match_indices('\n').nth(LINES - 1).map(|(at, _)| at);
         let mut start = &text[..chars.into_iter().chain(lines).min()?];
-        // Not in the middle of a word.
         if lines != Some(start.len())
             && let Some(at) = start.rfind(char::is_whitespace)
         {
@@ -104,7 +91,6 @@ impl Review {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Page {
     pub reviews: Vec<Review>,
-    /// Asks for the next page.
     pub cursor: Option<String>,
 }
 
@@ -132,7 +118,6 @@ fn parse_review(review: &Value) -> Option<Review> {
     Some(Review {
         id: review.get("recommendationid")?.as_str()?.to_string(),
         author: author.get("steamid")?.as_str()?.parse().ok()?,
-        // Protobuf JSON may leave out false and zero.
         recommended: review
             .get("voted_up")
             .and_then(Value::as_bool)
@@ -148,7 +133,6 @@ pub fn parse_players(body: &Value) -> Option<u64> {
     body.pointer("/response/player_count")?.as_u64()
 }
 
-/// A review without Steam's `[b]` style markup. Spoilers stay hidden.
 fn plain_text(markup: &str) -> String {
     const TAGS: [&str; 21] = [
         "b", "i", "u", "strike", "s", "h1", "h2", "h3", "hr", "list", "olist", "*", "url", "quote",
@@ -166,7 +150,6 @@ fn plain_text(markup: &str) -> String {
         let after = &rest[end + 1..];
         if tag == "spoiler" {
             out.push_str("[spoiler]");
-            // Tags are ASCII, so lowercasing keeps the byte positions.
             let close = "[/spoiler]";
             rest = match after.to_ascii_lowercase().find(close) {
                 Some(at) => &after[at + close.len()..],
@@ -217,7 +200,6 @@ mod tests {
         assert_eq!(summary.label, "Overwhelmingly Positive");
         assert_eq!((summary.percent(), summary.total), (98, 910085));
 
-        // an unknown game, a later page, and a game nobody reviewed
         for body in [
             json!({ "response": {} }),
             json!({ "response": { "query_summary": { "num_reviews": 5 } } }),
@@ -283,7 +265,6 @@ mod tests {
             excerpt("word\n".repeat(20)),
             Some(format!("{}…", "word\n".repeat(8).trim_end()))
         );
-        // one endless word still gets cut
         assert_eq!(
             excerpt("ż".repeat(900)),
             Some(format!("{}…", "ż".repeat(500)))

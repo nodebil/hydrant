@@ -1,6 +1,3 @@
-//! Hydrant: the "Hydrant sources" section on top of the Download options window.
-//! `hydrant::sources` does the searching.
-
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -24,17 +21,12 @@ use crate::theme::{self, Tween, ease, hex, white};
 use crate::{services::features, ui_thread};
 
 pub(super) struct LiveSources {
-    /// 0 closed, 1 open.
     drawer: Tween,
-    /// The content's full height, as last drawn.
     height: Rc<Cell<f32>>,
-    /// The latest search; answers of older ones are dropped.
     generation: u64,
     searched: bool,
-    /// Sources still looking.
     searching: Vec<&'static str>,
     failed: Vec<&'static str>,
-    /// Sources whose every link is one Hydra can't download.
     unsupported: Vec<&'static str>,
     found: Vec<Value>,
 }
@@ -75,7 +67,6 @@ impl LiveSources {
     }
 }
 
-/// Custom games have no download options at all.
 fn available(shop: &str) -> bool {
     shop != "custom" && !sources::all().is_empty()
 }
@@ -85,8 +76,6 @@ fn names(key: &str, names: &[&str]) -> Option<SharedString> {
 }
 
 impl GamePage {
-    /// Whether the Download options window has anything to offer: Hydra's
-    /// options, or live sources to search.
     pub(super) fn has_download_options(&self) -> bool {
         self.download
             .repacks_state
@@ -231,7 +220,6 @@ impl GamePage {
                 .children(notes.into_iter().flatten().map(|note| div().child(note)))
                 .child(div().flex().child(again))
         });
-        // While it slides, only the part that is out already shows.
         let content = content.map(|content| {
             let height = live.height.clone();
             let full = height.get();
@@ -264,7 +252,6 @@ impl GamePage {
     }
 }
 
-/// A found download, looking and opening like Hydra's own options.
 fn result_row(index: usize, option: &Value, cx: &mut Context<GamePage>) -> AnyElement {
     let text = |key: &str| {
         let text = option.get(key).and_then(Value::as_str).unwrap_or_default();
