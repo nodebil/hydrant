@@ -28,8 +28,6 @@ pub mod key {
     pub const PREMIUMIZE_UNAVAILABLE: &str = "download_error_premiumize_unavailable";
     pub const ALLDEBRID_UNAVAILABLE: &str = "download_error_alldebrid_unavailable";
     pub const VIKINGFILE_QUOTA_EXCEEDED: &str = "download_error_vikingfile_quota_exceeded";
-    pub const VIKINGFILE_SUBSCRIPTION_REQUIRED: &str =
-        "download_error_vikingfile_subscription_required";
     pub const HOSTER_UNLOCK_LOGIN_REQUIRED: &str = "download_error_hoster_unlock_login_required";
     pub const HOSTER_UNLOCK_FILE_NOT_FOUND: &str = "download_error_hoster_unlock_file_not_found";
     pub const HOSTER_UNLOCK_UNAVAILABLE: &str = "download_error_hoster_unlock_unavailable";
@@ -46,7 +44,7 @@ pub mod key {
     pub const NETWORK_CERTIFICATE_REJECTED: &str = "download_error_network_certificate_rejected";
 
     /// Every key this crate produces.
-    pub const ALL: [&str; 38] = [
+    pub const ALL: [&str; 37] = [
         NOT_CACHED_ON_REAL_DEBRID,
         REAL_DEBRID_TORRENT_NOT_READY,
         REAL_DEBRID_LINKS_NOT_READY,
@@ -64,7 +62,6 @@ pub mod key {
         PREMIUMIZE_UNAVAILABLE,
         ALLDEBRID_UNAVAILABLE,
         VIKINGFILE_QUOTA_EXCEEDED,
-        VIKINGFILE_SUBSCRIPTION_REQUIRED,
         HOSTER_UNLOCK_LOGIN_REQUIRED,
         HOSTER_UNLOCK_FILE_NOT_FOUND,
         HOSTER_UNLOCK_UNAVAILABLE,
@@ -213,21 +210,16 @@ pub fn is_debrid_pending(error: &DlError, downloader: Downloader) -> bool {
 }
 
 fn hydra_unlock(downloader: Downloader) -> bool {
-    matches!(downloader, Downloader::Datanodes | Downloader::VikingFile)
+    matches!(downloader, Downloader::Datanodes)
 }
 
-/// The key for a failed Hydra API unlock (Datanodes, VikingFile).
-fn hydra_unlock_error(status: u16, body: Option<&Value>, downloader: Downloader) -> Option<String> {
+/// The key for a failed Hydra API unlock (Datanodes).
+fn hydra_unlock_error(status: u16, _body: Option<&Value>, downloader: Downloader) -> Option<String> {
     if !hydra_unlock(downloader) {
         return None;
     }
-    let message = body.and_then(|b| b.as_str().or_else(|| b.get("message")?.as_str()));
     Some(
         match status {
-            429 if downloader == Downloader::VikingFile => key::VIKINGFILE_QUOTA_EXCEEDED,
-            400 if downloader == Downloader::VikingFile && message.is_some() => {
-                key::VIKINGFILE_SUBSCRIPTION_REQUIRED
-            }
             401 => key::HOSTER_UNLOCK_LOGIN_REQUIRED,
             404 => key::HOSTER_UNLOCK_FILE_NOT_FOUND,
             502 => key::HOSTER_UNLOCK_UNAVAILABLE,
@@ -327,9 +319,6 @@ pub fn describe(error: &DlError, downloader: Downloader) -> String {
         }
         DlError::Api(ApiError::NotLoggedIn) if hydra_unlock(downloader) => {
             return key::HOSTER_UNLOCK_LOGIN_REQUIRED.into();
-        }
-        DlError::SubscriptionRequired if downloader == Downloader::VikingFile => {
-            return key::VIKINGFILE_SUBSCRIPTION_REQUIRED.into();
         }
         _ => {}
     }

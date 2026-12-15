@@ -226,7 +226,10 @@ pub fn run_if_requested() {
         return;
     }
     let profile = args.next().map(PathBuf::from);
-    match run_helper(profile) {
+    let user_agent = args
+        .next()
+        .map(|arg| arg.to_string_lossy().into_owned());
+    match run_helper(profile, user_agent) {
         Ok(()) => std::process::exit(0),
         Err(error) => {
             eprintln!("Hoster page helper: {error}");
@@ -235,7 +238,7 @@ pub fn run_if_requested() {
     }
 }
 
-fn run_helper(profile: Option<PathBuf>) -> anyhow::Result<()> {
+fn run_helper(profile: Option<PathBuf>, user_agent: Option<String>) -> anyhow::Result<()> {
     gtk::glib::set_prgname(Some("hydralauncher"));
     gtk::init()?;
     let window = gtk::OffscreenWindow::new();
@@ -251,9 +254,13 @@ fn run_helper(profile: Option<PathBuf>) -> anyhow::Result<()> {
     let allowed = Rc::new(RefCell::new(Vec::<String>::new()));
     let nav_allowed = allowed.clone();
     let mut context = wry::WebContext::new(profile);
-    let webview = wry::WebViewBuilder::new_with_web_context(&mut context)
+    let builder = wry::WebViewBuilder::new_with_web_context(&mut context);
+    let builder = match user_agent {
+        Some(user_agent) => builder.with_user_agent(user_agent),
+        None => builder,
+    };
+    let webview = builder
         .with_url("about:blank")
-        .with_user_agent(hydrant::browser::USER_AGENT)
         .with_devtools(false)
         .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
         .with_navigation_handler(move |url| {

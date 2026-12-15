@@ -53,6 +53,7 @@ impl Helper {
         command
             .arg(PAGE_HELPER_ARG)
             .arg(profile)
+            .arg(browser::USER_AGENT)
             .env("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
             .env("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
             .stdin(Stdio::piped())

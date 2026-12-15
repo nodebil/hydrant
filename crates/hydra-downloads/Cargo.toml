@@ -26,6 +26,7 @@ chrono.workspace = true
 form_urlencoded = "1"
 data-encoding = "2"
 regex = "1"
+dom_query = "0.28"
 # The free space of the download folder's drive.
 fs2 = "0.4"
 unicode-normalization = "0.1"

@@ -406,7 +406,6 @@ impl RecompilationPage {
             premiumize_token: token("premiumizeApiToken"),
             all_debrid_token: token("allDebridApiToken"),
             torbox_token: token("torBoxApiToken"),
-            subscription: app::session(cx).read(cx).has_subscription,
         };
         let available: Vec<Downloader> =
             repacks::download_options(&map, &ctx, &features::enabled_downloaders())
