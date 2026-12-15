@@ -64,6 +64,7 @@ pub mod prefs;
 pub mod ps4_pkg;
 pub mod quit;
 pub mod realtime;
+pub mod rendering;
 pub mod save_stats;
 pub mod social;
 pub mod steam_browser;
