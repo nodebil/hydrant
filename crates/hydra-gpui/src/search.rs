@@ -174,6 +174,24 @@ fn context(route: &str) -> &'static str {
     }
 }
 
+/// Focuses the title bar's field and selects its text (the Focus search
+/// keybind).
+pub fn focus(window: &mut Window, cx: &mut App) -> bool {
+    let Some(field) = with(cx, |s, _| {
+        s.field.as_ref().and_then(|f| f.upgrade())
+    })
+    .flatten() else {
+        return false;
+    };
+    let handle = gpui::Focusable::focus_handle(field.read(cx), cx);
+    if !window.is_focus_rendered(&handle) {
+        return false;
+    }
+    field.update(cx, |state, cx| state.select_document(cx));
+    handle.focus(window, cx);
+    true
+}
+
 /// Field focus: the dropdown opens.
 pub fn on_focus(cx: &mut App) {
     with(cx, |s, cx| {
