@@ -229,6 +229,13 @@ export const getDownloadersForUri = (uri: string) => {
   if (uri.startsWith("https://filekeeper.net/")) {
     return [Downloader.FileKeeper];
   }
+  if (
+    uri.startsWith("https://buzzheavier.com/") ||
+    uri.startsWith("https://bzzhr.to/") ||
+    uri.startsWith("https://bzzhr.co/")
+  ) {
+    return [Downloader.Buzzheavier];
+  }
   if (uri.startsWith("https://megadb.net/")) {
     return [Downloader.MegaDB];
   }

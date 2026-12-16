@@ -25,6 +25,7 @@ pub enum Downloader {
     ArchiveOrg = 14,
     Epic = 15,
     FileKeeper = 16,
+    Buzzheavier = 17,
     MegaDB = 20,
     FilesYard = 21,
     DropDrive = 22,
@@ -32,7 +33,7 @@ pub enum Downloader {
 
 impl Downloader {
     /// Every downloader, in numeric order.
-    pub const ALL: [Downloader; 19] = [
+    pub const ALL: [Downloader; 20] = [
         Downloader::RealDebrid,
         Downloader::Torrent,
         Downloader::Gofile,
@@ -49,6 +50,7 @@ impl Downloader {
         Downloader::ArchiveOrg,
         Downloader::Epic,
         Downloader::FileKeeper,
+        Downloader::Buzzheavier,
         Downloader::MegaDB,
         Downloader::FilesYard,
         Downloader::DropDrive,
@@ -77,6 +79,7 @@ impl Downloader {
             Downloader::ArchiveOrg => "Archive.org",
             Downloader::Epic => "Epic Games",
             Downloader::FileKeeper => "FileKeeper",
+            Downloader::Buzzheavier => "Buzzheavier",
             Downloader::MegaDB => "MegaDB",
             Downloader::FilesYard => "FilesYard",
             Downloader::DropDrive => "DropDrive",
@@ -112,6 +115,12 @@ pub fn downloaders_for_uri(uri: &str) -> Vec<Downloader> {
     }
     if uri.starts_with("https://filekeeper.net/") {
         return vec![FileKeeper];
+    }
+    if uri.starts_with("https://buzzheavier.com/")
+        || uri.starts_with("https://bzzhr.to/")
+        || uri.starts_with("https://bzzhr.co/")
+    {
+        return vec![Buzzheavier];
     }
     if uri.starts_with("https://megadb.net/") {
         return vec![MegaDB];
@@ -229,7 +238,7 @@ pub fn is_archive_org_file_uri(uri: &str) -> bool {
 // ---- repacks -------------------------------------------------------------
 
 /// Hoster downloaders that can fetch every part of a URI group in order.
-const MULTIPART_DOWNLOADERS: [Downloader; 11] = [
+const MULTIPART_DOWNLOADERS: [Downloader; 12] = [
     Downloader::Gofile,
     Downloader::PixelDrain,
     Downloader::Datanodes,
@@ -238,6 +247,7 @@ const MULTIPART_DOWNLOADERS: [Downloader; 11] = [
     Downloader::VikingFile,
     Downloader::Rootz,
     Downloader::FileKeeper,
+    Downloader::Buzzheavier,
     Downloader::MegaDB,
     Downloader::FilesYard,
     Downloader::DropDrive,

@@ -17,6 +17,7 @@ export const DOWNLOADER_NAME = {
   [Downloader.ArchiveOrg]: "Archive.org",
   [Downloader.Epic]: "Epic Games",
   [Downloader.FileKeeper]: "FileKeeper",
+  [Downloader.Buzzheavier]: "Buzzheavier",
   [Downloader.MegaDB]: "MegaDB",
   [Downloader.FilesYard]: "FilesYard",
   [Downloader.DropDrive]: "DropDrive",

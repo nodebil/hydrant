@@ -15,6 +15,7 @@ export enum Downloader {
   ArchiveOrg = 14,
   Epic = 15,
   FileKeeper = 16,
+  Buzzheavier = 17,
   MegaDB = 20,
   FilesYard = 21,
   DropDrive = 22,

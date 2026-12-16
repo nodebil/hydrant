@@ -264,6 +264,10 @@ impl Manager {
                 hosters::assert_multipart_enabled(ctx).await?;
                 simple(hosters::filekeeper::download_url(&uri).await?)
             }
+            Downloader::Buzzheavier => {
+                log::info!("[DownloadManager] Processing Buzzheavier download for URI: {uri}");
+                simple(hosters::buzzheavier::download_url(&uri).await?)
+            }
             Downloader::MegaDB => simple(hosters::megadb::download_url(&uri).await?),
             Downloader::FilesYard => {
                 log::info!("[DownloadManager] Processing FilesYard download for URI: {uri}");
