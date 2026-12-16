@@ -599,7 +599,7 @@ impl Render for TitleBar {
                                             .child(match &self.cloud_mark {
                                                 Some(mark) => mark.clone().into_any_element(),
                                                 None => svg()
-                                                    .path(icon("hydra-logo"))
+                                                    .path(icon("hydrant-logo"))
                                                     .flex_none()
                                                     .w(px(cloud_mark::MARK_W))
                                                     .h(px(cloud_mark::MARK_H))

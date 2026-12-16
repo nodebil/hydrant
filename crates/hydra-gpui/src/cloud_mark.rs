@@ -1,4 +1,4 @@
-//! Hydra Cloud's title bar mark: the Hydra logo filled with the cloud colors
+//! Hydra Cloud's title bar mark: Hydrant's logo filled with the cloud colors
 //! of the installer's background video (hydralauncher/hydra-installer,
 //! `assets/hydra-clouds-2.mp4`). Five soft radial blobs drift over a teal
 //! base on slow loops of their own, and a faint teal glow sits around the
@@ -22,10 +22,10 @@ use image::RgbaImage;
 use crate::assets::icon;
 use crate::theme::white;
 
-/// The mark's box in the title bar (hydra-logo.svg is 55x49 units).
+/// The mark's box in the title bar (hydrant-logo.svg is 55x49 units).
 pub const MARK_W: f32 = 24.0;
 pub const MARK_H: f32 = MARK_W * 49.0 / 55.0;
-const LOGO: &[u8] = include_bytes!("../assets/icons/hydra-logo.svg");
+const LOGO: &[u8] = include_bytes!("../assets/icons/hydrant-logo.svg");
 const LOGO_W: f32 = 55.0;
 /// The glow's blur radius is 12% of the mark's width; its sigma is half that.
 const GLOW_SIGMA: f32 = MARK_W * 0.12 / 2.0;
@@ -261,7 +261,7 @@ impl Render for CloudMark {
         let Some(r) = self.raster.as_ref() else {
             // the logo didn't rasterize: the white mark everyone else gets
             return svg()
-                .path(icon("hydra-logo"))
+                .path(icon("hydrant-logo"))
                 .flex_none()
                 .w(px(MARK_W))
                 .h(px(MARK_H))

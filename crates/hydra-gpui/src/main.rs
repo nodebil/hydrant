@@ -780,9 +780,9 @@ fn main() {
     std::process::exit(0);
 }
 
-/// Hydra's icon (resources/hydra.png) at 128px, RGBA.
+/// Hydrant's icon (resources/hydrant.png) at 128px, RGBA.
 fn window_icon() -> Option<std::sync::Arc<image::RgbaImage>> {
-    static ICON: &[u8] = include_bytes!("../resources/hydra.png");
+    static ICON: &[u8] = include_bytes!("../resources/hydrant.png");
     let image = image::load_from_memory(ICON).ok()?;
     Some(std::sync::Arc::new(
         image

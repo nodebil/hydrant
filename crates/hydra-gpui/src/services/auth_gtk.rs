@@ -157,7 +157,7 @@ pub fn open(url: &str, on_navigation: fn(String) -> bool, cx: &mut gpui::App) {
 
 /// The app icon, for the auth window too.
 fn window_icon() -> Option<gtk::gdk_pixbuf::Pixbuf> {
-    static ICON: &[u8] = include_bytes!("../../../../resources/icon.png");
+    static ICON: &[u8] = include_bytes!("../../../../resources/hydrant-icon.png");
     let image = image::load_from_memory(ICON)
         .ok()?
         .resize_exact(64, 64, image::imageops::FilterType::Lanczos3)
