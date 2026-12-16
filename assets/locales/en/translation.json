@@ -3264,7 +3264,7 @@
     "name": "Hydra Support",
     "subtitle": "Talk to the Hydra team",
     "empty_title": "How can we help?",
-    "empty_description": "Tell us what's going on. Someone from the Hydra team answers here, and you get a notification when they do.",
+    "empty_description": "Tell us what's going on. Someone from the Hydra team answers here, and you get a notification when they do. For problems with Hydrant itself, use its GitHub page instead.",
     "shared_hint": "Your account, Hydra version and language are shared with support.",
     "reopen_hint": "A new message reopens this conversation.",
     "new_conversation_hint": "A new message starts a new conversation.",
@@ -3994,7 +3994,7 @@
   "feedback": {
     "button": "Report a bug or suggest a feature",
     "title": "Send feedback",
-    "type_description": "What do you want to tell us?",
+    "type_description": "This goes to the Hydra team. For anything Hydrant adds, use Hydrant's GitHub page instead.",
     "details_description": "Add the details. The more specific, the faster we can act.",
     "kind_bug": "Report a bug",
     "kind_bug_description": "Something is broken, crashes or looks wrong.",
