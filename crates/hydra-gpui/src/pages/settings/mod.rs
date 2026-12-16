@@ -149,11 +149,18 @@ pub struct SettingsPage {
     unblocking: bool,
     /// General's Appearance cards (the `themes` sublevel, newest first).
     themes: Vec<hydra_theme::store::Theme>,
+    hydrant_keybinds: hydrant::KeybindState,
     /// The last prefs filled into the fields (they refill on open).
     _subs: Vec<gpui::Subscription>,
 }
 
 impl gpui::EventEmitter<NavEvent> for SettingsPage {}
+
+impl Drop for SettingsPage {
+    fn drop(&mut self) {
+        self.hydrant_keybinds.stop();
+    }
+}
 
 impl SettingsPage {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -162,6 +169,7 @@ impl SettingsPage {
         let trackers_url = text_state(cx);
         let speed_focus = max_speed.read(cx).focus_handle(cx);
         let url_focus = trackers_url.read(cx).focus_handle(cx);
+        let keybind_focus = cx.focus_handle();
         let mut subs = vec![
             // the speed limit is saved when its field loses focus
             cx.on_focus_out(&speed_focus, window, |page: &mut SettingsPage, _, _, cx| {
@@ -179,6 +187,11 @@ impl SettingsPage {
             cx.on_focus_out(&url_focus, window, |page: &mut SettingsPage, _, _, cx| {
                 page.trackers_generation += 1;
                 page.save_trackers_from_form(None, cx);
+            }),
+            cx.on_blur(&keybind_focus, window, |page: &mut SettingsPage, _, cx| {
+                if page.hydrant_keybinds.stop() {
+                    cx.notify();
+                }
             }),
             cx.observe(&app::session(cx), |_, _, cx| cx.notify()),
             // the Steam card refreshes when the window gets focus
@@ -244,6 +257,7 @@ impl SettingsPage {
             account_busy: false,
             unblocking: false,
             themes: Vec::new(),
+            hydrant_keybinds: hydrant::KeybindState::new(keybind_focus),
             _subs: subs,
         };
         page.fill_fields(cx);
@@ -333,6 +347,7 @@ impl SettingsPage {
             crate::app::storage_set(SETTINGS_CATEGORY_KEY, id);
         }
         if self.category != id {
+            self.hydrant_keybinds.stop();
             self.category = id;
             self.scroll.reset();
             self.emulation_category(id, false);

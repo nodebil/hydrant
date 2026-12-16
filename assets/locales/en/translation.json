@@ -1406,7 +1406,15 @@
     "live_unsupported": "{{names}} only found links Hydrant can't download.",
     "live_empty": "Nothing found for this game.",
     "live_stop": "Stop",
-    "live_again": "Search again"
+    "live_again": "Search again",
+    "keybinds": "Keybinds",
+    "keybind_focus_search": "Focus the search bar",
+    "keybind_recording": "Press keys…",
+    "keybind_reset": "Reset",
+    "keybind_hint": "Click a shortcut, then press the new keys. Esc cancels.",
+    "keybind_needs_modifier": "Use Ctrl, Alt or Cmd/Win with a key.",
+    "keybind_reserved": "That shortcut is reserved by the app.",
+    "keybind_duplicate": "Already used by {{action}}."
   },
   "settings": {
     "updates": "Updates",

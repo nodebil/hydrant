@@ -43,6 +43,7 @@ mod hydra_cloud_page;
 #[path = "hydra_cloud_page_linux.rs"]
 mod hydra_cloud_page;
 mod images;
+mod keybinds;
 mod library;
 mod library_modals;
 mod nav;
@@ -372,6 +373,7 @@ fn main() {
             components::prompt::install(cx);
             library_modals::install(cx);
             search::install(cx);
+            keybinds::install(cx);
             cloud_save::install(cx);
             hydra_cloud::install(cx);
             cloud_gift::install(cx);
