@@ -1,5 +1,5 @@
 # Release build of Hydra for Windows and its portable zip:
-#   Hydra-Neo-<version>-<commit>-windows-x64.zip
+#   Hydrant-<version>-<commit>-windows-x64.zip
 #     Hydrant\Hydrant.exe, the overlay hook DLL and Vulkan layer, the torrent bridge, the FFmpeg/dav1d DLLs,
 #     the Visual C++ runtime, 7-Zip and Legendary (when prepared) beside it. check-dlls.py fails the run
 #     when a program in it needs a DLL that neither the package nor Windows has.
@@ -128,7 +128,7 @@ $version = (Get-Content (Join-Path $repo "VERSION") -Raw).Trim()
 if (-not $version) { throw "no version in VERSION" }
 $commit = (& git -C $repo rev-parse --short HEAD 2>$null)
 $commit = if ($LASTEXITCODE -eq 0 -and $commit) { $commit.Trim() } else { "local" }
-$name = "Hydra-Neo-$version-$commit-windows-x64"
+$name = "Hydrant-$version-$commit-windows-x64"
 $stage = Join-Path $OutDir $name
 $app = Join-Path $stage "Hydrant"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
