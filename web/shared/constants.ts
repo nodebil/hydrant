@@ -17,6 +17,7 @@ export enum Downloader {
   FileKeeper = 16,
   MegaDB = 20,
   FilesYard = 21,
+  DropDrive = 22,
 }
 
 export enum DownloadSourceStatus {

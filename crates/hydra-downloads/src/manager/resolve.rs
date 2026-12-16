@@ -274,6 +274,19 @@ impl Manager {
                     .or_else(|| resolve_filename(None, &uri, &resolved.url));
                 Some(JsOptions::new(resolved.url, &path, filename))
             }
+            Downloader::DropDrive => {
+                log::info!("[DownloadManager] Processing DropDrive download for URI: {uri}");
+                let resolved = hosters::dropdrive::resolve(&uri).await?;
+                let filename = resuming
+                    .map(str::to_string)
+                    .or_else(|| resolved.filename.map(|name| sanitize_filename(&name)))
+                    .or_else(|| resolve_filename(None, &uri, &resolved.url));
+                let mut options = JsOptions::new(resolved.url, &path, filename);
+                // DropDrive allows one connection; a second gets HTTP 403.
+                options.allow_parallel_ranges = Some(false);
+                options.parallel_range_connections = Some(1);
+                Some(options)
+            }
             Downloader::ArchiveOrg => {
                 let (identifier, file) = repacks::parse_archive_org_file_uri(&uri)
                     .ok_or_else(|| DlError::msg(key::ARCHIVE_ORG_INVALID_FILE_URL))?;

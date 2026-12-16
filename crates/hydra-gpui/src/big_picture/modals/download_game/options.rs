@@ -45,6 +45,7 @@ fn downloader_name(downloader: Downloader) -> &'static str {
         Downloader::FileKeeper => "FileKeeper",
         Downloader::MegaDB => "MegaDB",
         Downloader::FilesYard => "FilesYard",
+        Downloader::DropDrive => "DropDrive",
     }
 }
 

@@ -235,6 +235,12 @@ export const getDownloadersForUri = (uri: string) => {
   if (uri.startsWith("https://filesyard.com/f/")) {
     return [Downloader.FilesYard];
   }
+  if (
+    uri.startsWith("https://dropdrive.rip/d/") ||
+    uri.startsWith("https://dropdrive.rip/f/")
+  ) {
+    return [Downloader.DropDrive];
+  }
   if (isArchiveOrgFileUri(uri)) {
     return [Downloader.ArchiveOrg];
   }

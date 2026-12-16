@@ -19,6 +19,7 @@ export const DOWNLOADER_NAME = {
   [Downloader.FileKeeper]: "FileKeeper",
   [Downloader.MegaDB]: "MegaDB",
   [Downloader.FilesYard]: "FilesYard",
+  [Downloader.DropDrive]: "DropDrive",
 };
 
 export const MAX_MINUTES_TO_SHOW_IN_PLAYTIME = 120;
