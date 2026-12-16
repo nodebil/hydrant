@@ -1292,7 +1292,7 @@ impl Sidebar {
             )
             .into_any_element();
         let hide_leaderboards =
-            hydrant::Tweak::HideLeaderboards.is_on(&crate::services::prefs::get());
+            crate::services::prefs::tweak_on(hydrant::Tweak::HideLeaderboards);
         let menu = div()
             .flex()
             .flex_col()

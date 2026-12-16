@@ -63,9 +63,24 @@ impl Source for SteamGG {
         };
         let hits = search_hits(tools, &game.title)?;
         let mut entries = Vec::new();
+        let mut first_error: Option<String> = None;
         for hit in hits {
-            let page = tools.get(&hit.url)?;
-            let info = parse_game(&page, &hit.url, expected_app_id)?;
+            let page = match tools.get(&hit.url) {
+                Ok(page) => page,
+                Err(error) => {
+                    log::warn!("[SteamGG] Skipping {}: {error}", hit.url);
+                    first_error.get_or_insert(error);
+                    continue;
+                }
+            };
+            let info = match parse_game(&page, &hit.url, expected_app_id) {
+                Ok(info) => info,
+                Err(error) => {
+                    log::warn!("[SteamGG] Skipping {}: {error}", hit.url);
+                    first_error.get_or_insert(error);
+                    continue;
+                }
+            };
             if info.links.is_empty() {
                 continue;
             }
@@ -76,6 +91,11 @@ impl Source for SteamGG {
                 uploaded: info.updated,
                 build: hit.build,
             });
+        }
+        if entries.is_empty()
+            && let Some(error) = first_error
+        {
+            return Err(error);
         }
         Ok(entries)
     }
@@ -578,5 +598,34 @@ mod tests {
             }
         });
         assert!(STEAMGG.search(&game(), &tools).unwrap().is_empty());
+    }
+
+    #[test]
+    fn search_skips_a_broken_page_when_another_one_works() {
+        let json = json!([
+            {
+                "id": 1,
+                "link": GAME_URL,
+                "title": { "rendered": "Elden Ring Deluxe Edition Free Download" }
+            },
+            {
+                "id": 2,
+                "link": "https://steamgg.net/broken/",
+                "title": { "rendered": "Elden Ring Deluxe Edition Free Download" }
+            }
+        ])
+        .to_string();
+        let tools = make_tools(move |url: &str| {
+            if url.contains("/wp-json/") {
+                Ok(json.clone())
+            } else if url == GAME_URL {
+                Ok(GAME_HTML.into())
+            } else {
+                Err("HTTP 502 for page".into())
+            }
+        });
+        let entries = STEAMGG.search(&game(), &tools).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].title, "Elden Ring Deluxe Edition Free Download");
     }
 }

@@ -15,13 +15,8 @@ use crate::user_agent;
 
 const HOST: &str = "megadb.net";
 const FILE_HOST_SUFFIX: &str = ".megadb.xyz";
-/// The approved referer is recorded per uploaded file; a new posting site
-/// needs its origin here.
-const REFERERS: [&str; 3] = [
-    "https://steamrip.com/",
-    "https://steamgg.net/",
-    "https://gamebounty.com/",
-];
+/// MegaDB links come from SteamRip (the only source that uses this hoster).
+const REFERERS: [&str; 1] = ["https://steamrip.com/"];
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const ATTEMPTS: usize = 2;
 
@@ -137,6 +132,10 @@ async fn resolve_with_referer(uri: &str, referer: &str) -> DlResult<Option<Strin
     let (Some(pt), Some(cookie)) = (page.pt, cookie) else {
         return Ok(None);
     };
+    if !is_host(&pt) {
+        log::warn!("[MegaDB] Ignoring a download token on an unexpected host.");
+        return Ok(None);
+    }
     tokio::time::sleep(page.countdown + Duration::from_secs(2)).await;
     let response = no_redirect()
         .get(&pt)
@@ -216,6 +215,14 @@ mod tests {
                 .as_deref(),
             Some("https://megadb.net/x?pt=1")
         );
+    }
+
+    #[test]
+    fn only_requests_download_tokens_on_megadb() {
+        assert!(is_host(PT_URL));
+        assert!(!is_host("https://evil.test/89bf12c47dbe5b69?pt=redacted"));
+        assert!(!is_host("http://megadb.net/89bf12c47dbe5b69?pt=redacted"));
+        assert_eq!(REFERERS, ["https://steamrip.com/"]);
     }
 
     #[test]

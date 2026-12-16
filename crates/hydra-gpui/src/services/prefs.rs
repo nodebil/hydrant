@@ -2,12 +2,40 @@
 //! directories, writes the `userPreferences`, then runs the side effects
 //! (language, the download speed limit).
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use gpui::App;
 use hydra_core::download_directories;
 use hydra_db::keys;
 use serde_json::{Map, Value, json};
 
 use crate::app;
+
+static REVISION: AtomicU64 = AtomicU64::new(0);
+static TWEAK_CACHE: std::sync::RwLock<Option<(u64, Map<String, Value>)>> =
+    std::sync::RwLock::new(None);
+
+/// Bumped whenever preferences change, for UI caches that avoid per-frame DB reads.
+pub fn revision() -> u64 {
+    REVISION.load(Ordering::Relaxed)
+}
+
+/// A Hydrant tweak flag, cached between preference changes (render-safe).
+pub fn tweak_on(tweak: hydrant::Tweak) -> bool {
+    let revision = revision();
+    if let Ok(cache) = TWEAK_CACHE.read()
+        && let Some((cached, prefs)) = cache.as_ref()
+        && *cached == revision
+    {
+        return tweak.is_on(prefs);
+    }
+    let prefs = get();
+    let on = tweak.is_on(&prefs);
+    if let Ok(mut cache) = TWEAK_CACHE.write() {
+        *cache = Some((revision, prefs));
+    }
+    on
+}
 
 pub fn get() -> Map<String, Value> {
     app::db()
@@ -138,6 +166,7 @@ fn apply(patch: Map<String, Value>, removed: &[&str], cx: &mut App) -> Map<Strin
         merged.insert(key, value);
     }
     let _ = db.put(keys::USER_PREFERENCES, &merged);
+    REVISION.fetch_add(1, Ordering::Relaxed);
     if usage_data.is_some() {
         crate::hydra_cloud::usage_data_changed(cx);
     }

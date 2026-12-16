@@ -84,10 +84,32 @@ impl Source for GameBounty {
         let body = tools.get(&search_url)?;
         let hits = parse_search_json(&body, &game.title, expected_app_id)?;
         let mut entries = Vec::new();
+        let mut first_error: Option<String> = None;
         for hit in hits {
-            let slug = read_hit_slug(&hit.url)?;
-            let body = tools.get(&post_url(&slug))?;
-            let info = parse_post_json(&body, &hit.url, expected_app_id)?;
+            let slug = match read_hit_slug(&hit.url) {
+                Ok(slug) => slug,
+                Err(error) => {
+                    log::warn!("[GameBounty] Skipping {}: {error}", hit.url);
+                    first_error.get_or_insert(error);
+                    continue;
+                }
+            };
+            let body = match tools.get(&post_url(&slug)) {
+                Ok(body) => body,
+                Err(error) => {
+                    log::warn!("[GameBounty] Skipping {}: {error}", hit.url);
+                    first_error.get_or_insert(error);
+                    continue;
+                }
+            };
+            let info = match parse_post_json(&body, &hit.url, expected_app_id) {
+                Ok(info) => info,
+                Err(error) => {
+                    log::warn!("[GameBounty] Skipping {}: {error}", hit.url);
+                    first_error.get_or_insert(error);
+                    continue;
+                }
+            };
             if info.links.is_empty() {
                 continue;
             }
@@ -98,6 +120,11 @@ impl Source for GameBounty {
                 uploaded: hit.updated.or(info.updated),
                 build: hit.build.or(info.build),
             });
+        }
+        if entries.is_empty()
+            && let Some(error) = first_error
+        {
+            return Err(error);
         }
         Ok(entries)
     }
@@ -777,5 +804,42 @@ mod tests {
         );
         let error = GAMEBOUNTY.search(&game(), &tools).unwrap_err();
         assert!(error.contains("403"), "{error}");
+    }
+
+    #[test]
+    fn search_skips_a_broken_post_when_another_one_works() {
+        let search = json!({
+            "success": true,
+            "data": { "results": [
+                { "title": "ELDEN RING", "slug": "elden-ring", "appid": "1245620" },
+                { "title": "ELDEN RING", "slug": "elden-ring-2", "appid": "1245620" }
+            ]}
+        })
+        .to_string();
+        let post = post_json(json!([
+            {
+                "name": "vikingfile.com",
+                "links": [{ "url": wrapper(VIKING[0], "elden-ring") }]
+            }
+        ]));
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let seen = calls.clone();
+        let tools = Tools::new(
+            Arc::new(move |url: &str| {
+                seen.lock().unwrap().push(url.to_string());
+                if url.contains("/api/v1/search") {
+                    Ok(search.clone())
+                } else if url.ends_with("/elden-ring") {
+                    Ok(post.clone())
+                } else {
+                    Err("HTTP 502 for post".into())
+                }
+            }),
+            Arc::new(UnusedBrowser),
+        );
+        let entries = GAMEBOUNTY.search(&game(), &tools).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].links, vec![vec![VIKING[0].to_string()]]);
+        assert_eq!(calls.lock().unwrap().len(), 3);
     }
 }
