@@ -268,6 +268,10 @@ impl Manager {
                 log::info!("[DownloadManager] Processing Buzzheavier download for URI: {uri}");
                 simple(hosters::buzzheavier::download_url(&uri).await?)
             }
+            Downloader::Fileditch => {
+                log::info!("[DownloadManager] Processing Fileditch download for URI: {uri}");
+                simple(hosters::fileditch::download_url(&uri).await?)
+            }
             Downloader::MegaDB => simple(hosters::megadb::download_url(&uri).await?),
             Downloader::FilesYard => {
                 log::info!("[DownloadManager] Processing FilesYard download for URI: {uri}");
