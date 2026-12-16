@@ -153,11 +153,20 @@ async fn wait_for_page(browser: &dyn Browser, deadline: Instant) -> DlResult<()>
 }
 
 async fn read_location(browser: &dyn Browser, deadline: Instant) -> Option<String> {
-    let json = match received(browser.eval(LOCATION_SCRIPT.to_string()), deadline).await {
-        Ok(Ok(json)) => json,
-        _ => return None,
-    };
-    serde_json::from_str::<String>(&json).ok()
+    let until = deadline.min(Instant::now() + Duration::from_secs(3));
+    loop {
+        if let Ok(Ok(json)) = received(browser.eval(LOCATION_SCRIPT.to_string()), until).await
+            && let Ok(location) = serde_json::from_str::<String>(&json)
+            && !location.is_empty()
+            && location != "about:blank"
+        {
+            return Some(location);
+        }
+        if Instant::now() >= until {
+            return None;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 async fn read_html(browser: &dyn Browser, deadline: Instant) -> DlResult<String> {
@@ -194,7 +203,7 @@ async fn resolve(browser: &dyn Browser, uri: &str) -> DlResult<String> {
     let page_url = uri.split('#').next().unwrap_or(uri).to_string();
     log::info!("[Buzzheavier] Starting download link extraction for: {uri}");
 
-    match received(browser.load(page_url.clone()), deadline).await? {
+    match received(browser.load_early(page_url.clone()), deadline).await? {
         Ok(()) => {}
         Err(_) => return Err(unavailable()),
     }

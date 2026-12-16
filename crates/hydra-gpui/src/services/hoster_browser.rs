@@ -24,6 +24,8 @@ thread_local! {
     static WAITING: RefCell<Option<Vec<Job>>> = const { RefCell::new(None) };
     /// The navigation whose load is awaited.
     static LOADING: RefCell<Option<oneshot::Sender<Result<(), String>>>> = const { RefCell::new(None) };
+    /// Whether the load answers on document commit instead of load finish.
+    static EARLY: RefCell<bool> = const { RefCell::new(false) };
     static IDLE: RefCell<Option<Task<()>>> = const { RefCell::new(None) };
     static DATA_DIR: RefCell<PathBuf> = const { RefCell::new(PathBuf::new()) };
 }
@@ -35,6 +37,12 @@ impl Browser for WebviewBrowser {
     fn load(&self, url: String) -> oneshot::Receiver<Result<(), String>> {
         let (tx, rx) = oneshot::channel();
         ui_thread::invoke(move |cx| load(url, tx, cx));
+        rx
+    }
+
+    fn load_early(&self, url: String) -> oneshot::Receiver<Result<(), String>> {
+        let (tx, rx) = oneshot::channel();
+        ui_thread::invoke(move |cx| load_mode(url, true, tx, cx));
         rx
     }
 
@@ -124,7 +132,15 @@ fn create(cx: &mut App) {
                 .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
                 .with_on_page_load_handler(|event, url| {
                     // the starting about:blank isn't the page a load waits for
-                    if matches!(event, wry::PageLoadEvent::Finished) && url != "about:blank" {
+                    if url == "about:blank" {
+                        return;
+                    }
+                    let early = EARLY.with(|e| *e.borrow());
+                    let ready = match event {
+                        wry::PageLoadEvent::Started => early,
+                        wry::PageLoadEvent::Finished => !early,
+                    };
+                    if ready {
                         ui_thread::invoke(|_| {
                             if let Some(tx) = LOADING.with(|l| l.borrow_mut().take()) {
                                 let _ = tx.send(Ok(()));
@@ -152,8 +168,9 @@ fn finish_creating(result: Result<Host, String>) {
     });
 }
 
-/// Load `url`: answers once the page finished loading.
-fn load(url: String, tx: oneshot::Sender<Result<(), String>>, cx: &mut App) {
+/// Load `url`: answers once the page finished loading, or at document
+/// commit when `early` is set.
+fn load_mode(url: String, early: bool, tx: oneshot::Sender<Result<(), String>>, cx: &mut App) {
     with_webview(
         move |open| {
             let Some(open) = open else {
@@ -161,6 +178,7 @@ fn load(url: String, tx: oneshot::Sender<Result<(), String>>, cx: &mut App) {
                 return;
             };
             LOADING.with(|l| *l.borrow_mut() = Some(tx));
+            EARLY.with(|e| *e.borrow_mut() = early);
             if let Err(error) = open.webview.load_url(&url)
                 && let Some(tx) = LOADING.with(|l| l.borrow_mut().take())
             {
@@ -169,6 +187,11 @@ fn load(url: String, tx: oneshot::Sender<Result<(), String>>, cx: &mut App) {
         },
         cx,
     );
+}
+
+/// Load `url`: answers once the page finished loading.
+fn load(url: String, tx: oneshot::Sender<Result<(), String>>, cx: &mut App) {
+    load_mode(url, false, tx, cx);
 }
 
 /// Follow `url` with the current page's origin as the Referer: WebView2's
@@ -186,6 +209,7 @@ fn load_with_origin_referer(
                 return;
             };
             LOADING.with(|l| *l.borrow_mut() = Some(tx));
+            EARLY.with(|e| *e.borrow_mut() = true);
             let href = serde_json::to_string(&url).unwrap_or_default();
             let script = format!(
                 r#"(() => {{
@@ -193,7 +217,7 @@ fn load_with_origin_referer(
   link.href = {href};
   link.referrerPolicy = "origin";
   link.textContent = "download";
-  document.body.appendChild(link);
+  (document.body || document.documentElement).appendChild(link);
   link.click();
   return true;
 }})()"#

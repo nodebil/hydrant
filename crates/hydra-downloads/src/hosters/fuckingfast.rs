@@ -28,6 +28,11 @@ pub const PARTITION: &str = "persist:hydra-fuckingfast";
 pub trait Browser: Send + Sync {
     /// Opens the page if needed (cancelling an idle close) and navigates.
     fn load(&self, url: String) -> oneshot::Receiver<Result<(), String>>;
+    /// Navigates and answers once the new document commits, instead of
+    /// waiting for the page to finish loading.
+    fn load_early(&self, url: String) -> oneshot::Receiver<Result<(), String>> {
+        self.load(url)
+    }
     /// Navigates with the current page's origin as Referer (sites that
     /// block foreign referers).
     fn load_with_origin_referer(

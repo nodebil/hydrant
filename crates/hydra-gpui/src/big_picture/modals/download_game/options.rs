@@ -44,6 +44,7 @@ fn downloader_name(downloader: Downloader) -> &'static str {
         Downloader::Epic => "Epic Games",
         Downloader::FileKeeper => "FileKeeper",
         Downloader::Buzzheavier => "Buzzheavier",
+        Downloader::Fileditch => "Fileditch",
         Downloader::MegaDB => "MegaDB",
         Downloader::FilesYard => "FilesYard",
         Downloader::DropDrive => "DropDrive",
