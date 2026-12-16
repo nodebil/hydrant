@@ -1,9 +1,10 @@
 //! Turn a file hoster's page link into a direct download link (GoFile,
 //! PixelDrain, Datanodes, Mediafire, FuckingFast, VikingFile, Rootz,
-//! FileKeeper, MegaDB).
+//! FileKeeper, MegaDB, FilesYard).
 
 pub mod datanodes;
 pub mod filekeeper;
+pub mod filesyard;
 pub mod fuckingfast;
 pub mod gofile;
 pub mod mediafire;

@@ -25,7 +25,7 @@ static PART_FILE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\.part(\d+)\.(?:rar|zip|7z)$").expect("part file pattern")
 });
 
-const HOSTS: [&[&str]; 5] = [
+const HOSTS: [&[&str]; 6] = [
     &["gofile.io"],
     &["vikingfile.com", "vik1ngfile.site"],
     &[
@@ -36,6 +36,7 @@ const HOSTS: [&[&str]; 5] = [
     ],
     &["pixeldrain.com"],
     &["datanodes.to"],
+    &["filesyard.com"],
 ];
 
 struct SearchResult {
@@ -610,7 +611,7 @@ mod tests {
         assert_eq!(info.size.as_deref(), Some("1 GB"));
         assert_eq!(info.build.as_deref(), Some("1"));
         assert_eq!(info.updated.as_deref(), Some("2026-08-08T17:33:49.576Z"));
-        assert_eq!(info.links.len(), 2);
+        assert_eq!(info.links.len(), 3);
         assert_eq!(
             info.links[0],
             VIKING.iter().map(|url| url.to_string()).collect::<Vec<_>>()

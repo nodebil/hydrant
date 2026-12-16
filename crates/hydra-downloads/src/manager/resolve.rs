@@ -265,6 +265,15 @@ impl Manager {
                 simple(hosters::filekeeper::download_url(&uri).await?)
             }
             Downloader::MegaDB => simple(hosters::megadb::download_url(&uri).await?),
+            Downloader::FilesYard => {
+                log::info!("[DownloadManager] Processing FilesYard download for URI: {uri}");
+                let resolved = hosters::filesyard::resolve(&uri).await?;
+                let filename = resuming
+                    .map(str::to_string)
+                    .or_else(|| resolved.filename.map(|name| sanitize_filename(&name)))
+                    .or_else(|| resolve_filename(None, &uri, &resolved.url));
+                Some(JsOptions::new(resolved.url, &path, filename))
+            }
             Downloader::ArchiveOrg => {
                 let (identifier, file) = repacks::parse_archive_org_file_uri(&uri)
                     .ok_or_else(|| DlError::msg(key::ARCHIVE_ORG_INVALID_FILE_URL))?;
