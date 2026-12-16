@@ -1,95 +1,70 @@
 <div align="center">
 
-[<img src="resources/icon.png" width="144"/>](https://hydralauncher.gg)
+<img src="resources/hydrant-icon.png" width="112" alt="Hydrant's logo, a small fire hydrant"/>
 
-  <h1 align="center">Hydra Launcher</h1>
+# Hydrant
 
-  <p align="center">
-    <strong>Hydra Launcher is a gaming platform created to be the single tool that you need in order to manage your gaming library, from PC games to the classics.</strong>
-  </p>
+**[Hydra](https://github.com/hydralauncher/hydra), with a bit added on the end.**
 
-[![build](https://img.shields.io/github/actions/workflow/status/hydralauncher/hydra/build.yml?branch=main)](https://github.com/hydralauncher/hydra/actions/workflows/build.yml)
-[![release](https://img.shields.io/github/v/release/hydralauncher/hydra)](https://github.com/hydralauncher/hydra/releases)
+[Download for Windows](https://github.com/nodebil/hydrant/releases) · [Ideas and bugs](https://github.com/nodebil/hydrant/issues)
 
-![Hydra Launcher Home Page](docs/screenshot.png)
+<img src="docs/hydrant.png" alt="A game page in Hydrant"/>
 
 </div>
 
-## Download
+<br>
 
-Get Hydra for Windows and Linux at [hydralauncher.gg](https://hydralauncher.gg). There are no official macOS builds for now.
+Hydrant is an unofficial fork of the Hydra game launcher. You get all of Hydra 5, more ways to find a game, and a say in how the launcher looks and behaves. When Hydra gets a new version, Hydrant merges it, and new things of its own keep coming in between.
 
-## Features
+<table>
+<tr>
+<td width="50%"><img src="docs/hydrant-sources.png" alt="Hydrant sources in a game's download options, with an example result"/></td>
+<td width="50%">
+<h3>It goes and looks</h3>
+Hydra shows you what's in the download lists you added. Open Hydrant sources on any game instead, and each one searches its own site right then. No lists to find, add or keep up to date.
+</td>
+</tr>
+<tr>
+<td width="50%">
+<h3>Change what you don't like</h3>
+Hydrant has its own page in the settings. Pick your keyboard shortcuts, hide the parts of Hydra you never use, or switch a change off to get the original back. More gets added over time.
+</td>
+<td width="50%"><img src="docs/hydrant-settings.png" alt="The Hydrant page in the settings"/></td>
+</tr>
+</table>
 
-### Library
+**Also in here:** Steam reviews and live player counts on game pages, more file hosts, games split into several parts, and no usage analytics.
 
-- Add games you own, or any executable as a custom game, and organize them with collections, favorites and pins
-- Import your Steam library, playtime and achievements by connecting your Steam account
-- Link your Epic Games account to import, install and launch your Epic library
-- Scan your drives for games that are already installed
-- Track playtime for everything you launch through Hydra
-- Customize covers, heroes, logos and icons, or pick artwork from SteamGridDB
-- Create desktop and Steam shortcuts for any game
+## Get it
 
-### Catalogue
+Download the zip from [Releases](https://github.com/nodebil/hydrant/releases), unzip it anywhere and run `Hydrant.exe`. To update, quit Hydrant and replace the folder. Your library and settings stay.
 
-- Navigate through a rich catalogue with a powerful suggestion algorithm
-- Discover new games that you haven't played before
-- Read and write reviews, unlocked once you have played a game for a while
-- See ProtonDB ratings on Linux before you install
+It runs on 64-bit Windows 10 and 11. The app isn't signed, so Windows may warn you the first time.
 
-### Downloads
+## Good to know
 
-- Built-in download manager with a queue, pause and resume, seeding control and automatic extraction
-- Debrid service support for faster downloads
+- **You can keep Hydra.** The two run separately, and Hydrant copies your Hydra library on its first start.
+- **Your account is still a Hydra account.** Profiles, achievements and Hydra Cloud are Hydra's services, under [their terms](https://github.com/hydralauncher/hydra-legal/blob/main/terms-of-use.md).
+- **The Hydra team has nothing to do with this.** If something breaks in Hydrant, [tell me](https://github.com/nodebil/hydrant/issues), not them.
+- **Nobody checks the downloads.** What you download, and whether you're allowed to, is up to you.
 
-### Hydra Classics
+<details>
+<summary><b>Where does the name come from?</b></summary>
 
-- Point Hydra at your ROM folders and get a matched library with covers, metadata and one-click play
-- Works with DuckStation, PCSX2, RPCS3, shadPS4, PPSSPP, Dolphin and RetroArch, and can find or install them for you
-- Recomps: install community recompiled classics that run natively on PC, then point Hydra to your ROM and play
+The [Hydra](https://en.wikipedia.org/wiki/Lernaean_Hydra) is a water monster from Greek myth. A [hydrant](https://en.wikipedia.org/wiki/Fire_hydrant) is where you plug in when you need the water. Both words go back to the Greek for water.
 
-### Achievements
+Or I just stuck "nt" on the end of "Hydra" and thought it was funny. It's one of the two.
 
-- Unlock achievements with in-game notifications and a custom unlock sound
-- Steam and Epic achievements merged into a single list per game
-- RetroAchievements integration for classic games, plus trophy tracking in RPCS3 and shadPS4
+</details>
 
-### Hydra Cloud
+<details>
+<summary><b>Building it yourself</b></summary>
 
-- Save your game progress in the cloud, with automatic sync and conflict resolution
-- Cloud saves for emulator games, memory cards included
-- Save your achievements on the cloud, then show and compare them with other users
-- Souvenirs: a screenshot saved at the moment an achievement unlocks
-- Animated profile pictures and banners
+Copy `.env.example` to `.env`, fill in the API addresses, and follow [docs/development.md](docs/development.md). The steps are the same as Hydra's.
 
-### Social
-
-- Have a nice profile that shows what you are playing to your friends, with visibility controls
-- Add friends by friend code and chat with them without leaving the launcher
-- Capture screenshots with a hotkey or your gamepad, then share them on your profile
-- Climb the leaderboards for playtime, achievements, sessions and more
-
-### Everything else
-
-- Big Picture mode for controller-first play on the TV or a handheld
-- Decky Loader plugin for Steam Deck
-- Run Windows games on Linux through Proton and UMU, with per-game Proton versions, Wine prefixes, Winetricks, GameMode and MangoHud
-- [Custom themes](https://hydralauncher.gg/docs/custom-themes) with a built-in editor and a theme store
-- Available in more than 30 languages
-
-## Build from source and contributing
-
-Please refer to our documentation: [hydralauncher.gg/docs](https://hydralauncher.gg/docs/building-from-source)
-
-Hydra doesn't accept outside pull requests. Issues are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
-
-## Contributors
-
-<a href="https://github.com/hydralauncher/hydra/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=hydralauncher/hydra" />
-</a>
+Most of Hydrant's own code is in [`crates/hydrant`](crates/hydrant). To add a source, read the notes at the top of [`sources.rs`](crates/hydrant/src/sources.rs).
+</details>
 
 ## License
 
-Hydra is licensed under the [Apache License 2.0 with the Commons Clause](LICENSE): you may use, change and share Hydra, but you may not sell it. Versions published before this license change stay under the MIT License. Some bundled components keep their own licenses; [NOTICE](NOTICE) lists them.
+Hydrant is a modified version of Hydra, copyright Los Broxas, under the same [Apache License 2.0 with the Commons Clause](LICENSE): use it, change it, share it, but don't sell it. The changes are in this repository's commit history, and [NOTICE](NOTICE) lists the parts under other licenses. Hydra's name and logo belong to the Hydra team.
