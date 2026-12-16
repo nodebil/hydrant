@@ -4,6 +4,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
+use crate::import::has_data;
 use crate::local_storage::copy_dir_without_lock;
 use crate::{Db, Error, Result, keys};
 
@@ -11,7 +12,10 @@ pub fn copy_once(native_dir: &Path, hydra_dir: Option<&Path>, db_name: &str) -> 
     let target = native_dir.join(db_name);
     let source = hydra_dir.map(|dir| dir.join(db_name));
     let Some(source) = source.filter(|source| {
-        source.join("CURRENT").exists() && !target.join("CURRENT").exists() && *source != target
+        source.join("CURRENT").exists()
+            && !target.join("CURRENT").exists()
+            && !has_data(&target)
+            && *source != target
     }) else {
         return Ok(false);
     };
@@ -114,6 +118,8 @@ mod tests {
         assert!(!copy_once(&hydrant, Some(&hydra), "db").unwrap());
 
         drop((original, copy));
+        std::fs::remove_file(hydrant.join("db").join("CURRENT")).unwrap();
+        assert!(!copy_once(&hydrant, Some(&hydra), "db").unwrap());
         let _ = std::fs::remove_dir_all(&root);
     }
 }
