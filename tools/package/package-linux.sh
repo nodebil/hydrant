@@ -293,7 +293,7 @@ MimeType=x-scheme-handler/hydralauncher;
 Categories=Game;
 DESKTOP
 }
-ICON="$REPO/crates/hydra-gpui/resources/hydra.png"
+ICON="$REPO/crates/hydra-gpui/resources/hydrant.png"
 results=()
 
 # ---- AppImage --------------------------------------------------------------

@@ -127,8 +127,8 @@ mod imp {
     use crate::app;
     use crate::services::tray_menu::{self, MenuGame};
 
-    static TRAY_ICON: &[u8] = include_bytes!("../../../../resources/tray-icon.png");
-    static TRAY_ICON_DARK: &[u8] = include_bytes!("../../../../resources/tray-icon-dark.png");
+    static TRAY_ICON: &[u8] = include_bytes!("../../../../resources/hydrant-tray.png");
+    static TRAY_ICON_DARK: &[u8] = include_bytes!("../../../../resources/hydrant-tray-dark.png");
 
     thread_local! {
         static TRAY: RefCell<Option<TrayIcon>> = const { RefCell::new(None) };
@@ -341,8 +341,8 @@ mod imp {
     use crate::app;
 
     /// The light icon, and the dark one on a light Plasma panel.
-    static TRAY_ICON: &[u8] = include_bytes!("../../../../resources/tray-icon.png");
-    static TRAY_ICON_DARK: &[u8] = include_bytes!("../../../../resources/tray-icon-dark.png");
+    static TRAY_ICON: &[u8] = include_bytes!("../../../../resources/hydrant-tray.png");
+    static TRAY_ICON_DARK: &[u8] = include_bytes!("../../../../resources/hydrant-tray-dark.png");
 
     /// Registered with a StatusNotifierWatcher, so a host can show the icon.
     static ONLINE: AtomicBool = AtomicBool::new(false);

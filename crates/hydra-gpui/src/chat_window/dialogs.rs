@@ -988,7 +988,7 @@ impl ChatWindow {
             .h(px(59.))
             .child(
                 svg()
-                    .path(icon("hydra-logo"))
+                    .path(icon("hydrant-logo"))
                     .absolute()
                     .left(px(4. * k))
                     .top_0()

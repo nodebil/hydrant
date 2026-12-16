@@ -49,7 +49,7 @@ fn write_identity() -> std::io::Result<()> {
 
 const ICON_SIZE: u32 = 256;
 
-static TRAY_ICON: &[u8] = include_bytes!("../../../../resources/tray-icon.png");
+static TRAY_ICON: &[u8] = include_bytes!("../../../../resources/hydrant-tray.png");
 
 /// <temp>/hydrant-notifications, emptied once per run. Not Hydra's folder:
 /// both apps may run side by side.
@@ -311,9 +311,9 @@ pub fn show_clickable(
     }
 }
 
-static APP_ICON: &[u8] = include_bytes!("../../../../resources/icon.png");
+static APP_ICON: &[u8] = include_bytes!("../../../../resources/hydrant-icon.png");
 
-/// resources/icon.png, the achievement toasts' fallback icon.
+/// resources/hydrant-icon.png, the achievement toasts' fallback icon.
 fn app_icon() -> Option<PathBuf> {
     let path = icon_directory().join("icon.png");
     if !path.exists() {

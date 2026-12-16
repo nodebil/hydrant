@@ -75,13 +75,13 @@ fn main() {
     windows_resource(Path::new(&manifest));
 }
 
-/// Hydra's exe icon (resource 1, which GPUI loads for its windows and
+/// Hydrant's exe icon (resource 1, which GPUI loads for its windows and
 /// the taskbar) and version info, on Windows targets.
 fn windows_resource(manifest: &Path) {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
-    let icon = manifest.join("resources").join("hydra.ico");
+    let icon = manifest.join("resources").join("hydrant.ico");
     println!("cargo:rerun-if-changed={}", icon.display());
     // the app's version (root `VERSION` file, as hydra-core shows it)
     let version_file = manifest.join("../../VERSION");
