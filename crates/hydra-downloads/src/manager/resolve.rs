@@ -38,6 +38,11 @@ pub(crate) fn hoster_parallel_range_size(downloader: Downloader) -> Option<u64> 
     }
 }
 
+/// Hosters whose CDN rejects concurrent connections (single range stream).
+pub(crate) fn hoster_single_connection(downloader: Downloader) -> bool {
+    matches!(downloader, Downloader::DropDrive)
+}
+
 /// A download's direct link, file name and HTTP options.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct JsOptions {
@@ -291,8 +296,10 @@ impl Manager {
                     .or_else(|| resolve_filename(None, &uri, &resolved.url));
                 let mut options = JsOptions::new(resolved.url, &path, filename);
                 // DropDrive allows one connection; a second gets HTTP 403.
-                options.allow_parallel_ranges = Some(false);
-                options.parallel_range_connections = Some(1);
+                if hoster_single_connection(downloader) {
+                    options.allow_parallel_ranges = Some(false);
+                    options.parallel_range_connections = Some(1);
+                }
                 Some(options)
             }
             Downloader::ArchiveOrg => {
@@ -743,10 +750,25 @@ pub(crate) async fn resolve_part_filename(options: &JsOptions) -> Option<String>
         return Some(filename);
     }
     let mut request = preflight_client().get(&options.url);
+    let has = |name: &str| {
+        options
+            .headers
+            .iter()
+            .any(|(key, _)| key.eq_ignore_ascii_case(name))
+    };
     for (name, value) in &options.headers {
         request = request.header(name, value);
     }
-    let response = request.header("Range", "bytes=0-0").send().await.ok()?;
+    if !has("user-agent") {
+        request = request.header("User-Agent", crate::user_agent::browser());
+    }
+    if !has("accept-encoding") {
+        request = request.header("Accept-Encoding", "identity");
+    }
+    if !has("range") {
+        request = request.header("Range", "bytes=0-0");
+    }
+    let response = request.send().await.ok()?;
     if !response.status().is_success() {
         return None;
     }
@@ -840,6 +862,19 @@ mod tests {
             Downloader::RealDebrid,
         ] {
             assert_eq!(hoster_parallel_range_size(downloader), None);
+        }
+    }
+
+    #[test]
+    fn dropdrive_uses_a_single_connection() {
+        assert!(hoster_single_connection(Downloader::DropDrive));
+        for downloader in [
+            Downloader::Gofile,
+            Downloader::VikingFile,
+            Downloader::Fileditch,
+            Downloader::Buzzheavier,
+        ] {
+            assert!(!hoster_single_connection(downloader));
         }
     }
 }

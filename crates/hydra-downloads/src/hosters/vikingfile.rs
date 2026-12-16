@@ -14,7 +14,7 @@ use crate::errors::{DlError, DlResult, key};
 
 const DOMAINS: [&str; 2] = ["vikingfile.com", "vik1ngfile.site"];
 const PAGE_TIMEOUT: Duration = Duration::from_secs(45);
-const PAGE_POLL_INTERVAL: Duration = Duration::from_millis(500);
+const PAGE_POLL_INTERVAL: Duration = Duration::from_millis(200);
 
 const PAGE_READY_SCRIPT: &str = r##"(() => {
   if (document.title === "File not found") return true;
@@ -109,7 +109,7 @@ async fn resolve(browser: &dyn Browser, uri: &str) -> DlResult<String> {
     let deadline = Instant::now() + PAGE_TIMEOUT;
     let page_url = uri.split('#').next().unwrap_or(uri).to_string();
     log::info!("[VikingFile] Starting download link extraction for: {uri}");
-    match received(browser.load(page_url), deadline).await? {
+    match received(browser.load_early(page_url.clone()), deadline).await? {
         Ok(()) => {}
         Err(_) => return Err(unavailable()),
     }
@@ -123,16 +123,25 @@ async fn resolve(browser: &dyn Browser, uri: &str) -> DlResult<String> {
         log::error!("[VikingFile] The page reported an error.");
         return Err(unavailable());
     }
-    match page.download_url {
-        Some(url) if is_host(&url) => {
+    match page
+        .download_url
+        .as_deref()
+        .and_then(|href| direct_url(&page_url, href))
+    {
+        Some(url) => {
             log::info!("[VikingFile] Successfully extracted direct link");
             Ok(url)
         }
-        _ => {
+        None => {
             log::error!("[VikingFile] Download link is missing or unsafe.");
             Err(unavailable())
         }
     }
+}
+
+fn direct_url(page_url: &str, href: &str) -> Option<String> {
+    let url = Url::parse(page_url).ok()?.join(href.trim()).ok()?;
+    is_host(url.as_str()).then(|| url.to_string())
 }
 
 pub async fn download_url(uri: &str) -> DlResult<String> {
@@ -142,7 +151,10 @@ pub async fn download_url(uri: &str) -> DlResult<String> {
     let browser = fuckingfast::browser().ok_or_else(unavailable)?;
     let _turn = fuckingfast::queue().lock().await;
     let result = resolve(browser.as_ref(), uri).await;
-    browser.close();
+    match &result {
+        Ok(_) => browser.close_when_idle(fuckingfast::WINDOW_IDLE_CLOSE),
+        Err(_) => browser.close(),
+    }
     result
 }
 
@@ -220,6 +232,12 @@ mod tests {
         assert!(!is_host("https://vikingfile.com.evil.test/f/redacted123"));
         assert!(!is_host("http://vikingfile.com/f/redacted123"));
         assert!(!is_host("https://example.com/f/redacted123"));
+        assert_eq!(
+            direct_url(PAGE_URL, "/d/redacted123/Hydrant.Audit.part1.rar").as_deref(),
+            Some(DIRECT_URL)
+        );
+        assert_eq!(direct_url(PAGE_URL, "https://example.com/d/file.rar"), None);
+        assert_eq!(direct_url(PAGE_URL, "http://vikingfile.com/d/file.rar"), None);
     }
 
     struct FakeBrowser {
@@ -249,7 +267,9 @@ mod tests {
             self.closed.fetch_add(1, Ordering::Relaxed);
         }
 
-        fn close_when_idle(&self, _: Duration) {}
+        fn close_when_idle(&self, _: Duration) {
+            self.closed.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     #[tokio::test]

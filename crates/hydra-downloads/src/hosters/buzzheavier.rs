@@ -17,7 +17,8 @@ use crate::errors::{DlError, DlResult, key};
 
 const DOMAINS: [&str; 3] = ["buzzheavier.com", "bzzhr.to", "bzzhr.co"];
 const PAGE_TIMEOUT: Duration = Duration::from_secs(45);
-const PAGE_POLL_INTERVAL: Duration = Duration::from_millis(500);
+const PAGE_POLL_INTERVAL: Duration = Duration::from_millis(200);
+const LINK_TIMEOUT: Duration = Duration::from_secs(15);
 const DOWNLOAD_BUTTON_SELECTOR: &str = "a.download-btn[hx-get]";
 const NOT_FOUND_SELECTOR: &str = r#"[hx-get="/notfound/recovery"]"#;
 
@@ -169,6 +170,23 @@ async fn read_location(browser: &dyn Browser, deadline: Instant) -> Option<Strin
     }
 }
 
+/// After the referer retry, wait briefly for the file host to become the
+/// current page; a late navigation event from the uploader must not fail it.
+async fn wait_for_file_host(browser: &dyn Browser, deadline: Instant) -> bool {
+    let until = deadline.min(Instant::now() + Duration::from_secs(5));
+    loop {
+        if let Some(location) = read_location(browser, until).await
+            && is_host(&location)
+        {
+            return true;
+        }
+        if Instant::now() >= until {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 async fn read_html(browser: &dyn Browser, deadline: Instant) -> DlResult<String> {
     let json = received(browser.eval(HTML_SCRIPT.to_string()), deadline)
         .await?
@@ -184,8 +202,9 @@ async fn request_link(
     received(browser.eval(request_direct_link_script(path)), deadline)
         .await?
         .map_err(|_| unavailable())?;
-    while Instant::now() < deadline {
-        let json = received(browser.eval(READ_LINK_SCRIPT.to_string()), deadline)
+    let link_deadline = deadline.min(Instant::now() + LINK_TIMEOUT);
+    while Instant::now() < link_deadline {
+        let json = received(browser.eval(READ_LINK_SCRIPT.to_string()), link_deadline)
             .await?
             .map_err(|_| unavailable())?;
         if let Ok(value) = serde_json::from_str::<Value>(&json)
@@ -220,9 +239,7 @@ async fn resolve(browser: &dyn Browser, uri: &str) -> DlResult<String> {
         received(browser.load_with_origin_referer(page_url), deadline)
             .await?
             .map_err(|_| unavailable())?;
-        if let Some(landed) = read_location(browser, deadline).await
-            && !is_host(&landed)
-        {
+        if !wait_for_file_host(browser, deadline).await {
             log::error!("[Buzzheavier] Still redirected away from the file page.");
             return Err(unavailable());
         }
@@ -262,7 +279,10 @@ async fn resolve(browser: &dyn Browser, uri: &str) -> DlResult<String> {
 
 async fn resolve_and_close(browser: &dyn Browser, uri: &str) -> DlResult<String> {
     let result = resolve(browser, uri).await;
-    browser.close();
+    match &result {
+        Ok(_) => browser.close_when_idle(fuckingfast::WINDOW_IDLE_CLOSE),
+        Err(_) => browser.close(),
+    }
     result
 }
 
@@ -407,7 +427,9 @@ mod tests {
             self.closed.fetch_add(1, Ordering::Relaxed);
         }
 
-        fn close_when_idle(&self, _: Duration) {}
+        fn close_when_idle(&self, _: Duration) {
+            self.closed.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     fn link(redirect: Option<&str>) -> Value {

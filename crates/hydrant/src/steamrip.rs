@@ -146,11 +146,18 @@ impl Source for SteamRip {
         })
         .map_err(|error| error.to_string())?;
         let mut entries = Vec::new();
+        let mut first_error: Option<String> = None;
         for hit in hits {
-            let info = read_parsed_page(tools, &hit.url, "scrape", |html| {
+            let info = match read_parsed_page(tools, &hit.url, "scrape", |html| {
                 parse_game(html, &hit.url, expected_app_id)
-            })
-            .map_err(|error| error.to_string())?;
+            }) {
+                Ok(info) => info,
+                Err(error) => {
+                    log::warn!("[Hydrant] SteamRip skipping {}: {error}", hit.url);
+                    first_error.get_or_insert_with(|| error.to_string());
+                    continue;
+                }
+            };
             if info.links.is_empty() {
                 continue;
             }
@@ -161,6 +168,11 @@ impl Source for SteamRip {
                 uploaded: info.updated,
                 build: hit.build.or(info.build),
             });
+        }
+        if entries.is_empty()
+            && let Some(error) = first_error
+        {
+            return Err(error);
         }
         Ok(entries)
     }
@@ -228,7 +240,11 @@ fn parse_search(html: &str, requested_title: &str, page_url: &str) -> Result<Vec
             .map(|value| value.trim().to_string());
         let card_title = clean_text(&card.select("h2.thumb-title a").first().text())
             .or_else(|| clean_text(&card.select("a.all-over-thumb-link").first().text()));
-        let url = href.as_deref().and_then(|href| html::absolute_url(href, page_url));
+        let url = href.as_deref().and_then(|href| {
+            let url = html::absolute_url(href, page_url)?;
+            let parsed = browser::parse_http(&url)?;
+            browser::host_allowed(parsed.host_str().unwrap_or_default(), &[HOST]).then_some(url)
+        });
         let (Some(title), Some(url)) = (card_title, url) else {
             continue;
         };

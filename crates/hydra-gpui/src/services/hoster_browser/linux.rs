@@ -350,7 +350,8 @@ fn run_helper(profile: Option<PathBuf>, user_agent: Option<String>) -> anyhow::R
   link.href = {href};
   link.referrerPolicy = "origin";
   link.textContent = "download";
-  document.body.appendChild(link);
+  const root = document.body || document.documentElement;
+  if (root) root.appendChild(link);
   link.click();
   return true;
 }})()"#

@@ -217,7 +217,8 @@ fn load_with_origin_referer(
   link.href = {href};
   link.referrerPolicy = "origin";
   link.textContent = "download";
-  (document.body || document.documentElement).appendChild(link);
+  const root = document.body || document.documentElement;
+  if (root) root.appendChild(link);
   link.click();
   return true;
 }})()"#

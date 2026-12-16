@@ -315,7 +315,7 @@ impl GamePage {
         }
 
         // ---- ranking
-        if !hydrant::Tweak::HideRankingCard.is_on(&crate::services::prefs::get())
+        if !crate::services::prefs::tweak_on(hydrant::Tweak::HideRankingCard)
             && let Some(section) =
                 self.lazy_part("ranking", |p| p.render_leaderboard(now, window, cx))
         {

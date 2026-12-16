@@ -72,7 +72,7 @@ fn score_color(percent: u64) -> gpui::Rgba {
 impl GamePage {
     fn steam_app(&mut self) -> Option<u64> {
         if self.route.shop != "steam"
-            || !hydrant::Tweak::SteamInfo.is_on(&crate::services::prefs::get())
+            || !crate::services::prefs::tweak_on(hydrant::Tweak::SteamInfo)
         {
             return None;
         }

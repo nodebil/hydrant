@@ -759,7 +759,7 @@ impl Render for TitleBar {
             });
 
         let show_feedback =
-            self.signed_in && !hydrant::Tweak::HideFeedback.is_on(&crate::services::prefs::get());
+            self.signed_in && !crate::services::prefs::tweak_on(hydrant::Tweak::HideFeedback);
         div()
             .id("title-bar")
             .relative()

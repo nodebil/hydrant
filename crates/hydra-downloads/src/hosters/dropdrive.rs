@@ -18,6 +18,7 @@ const BASE_URL: &str = "https://dropdrive.rip";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 const POW_MAX_COUNT: usize = 256;
 const POW_MAX_DIFFICULTY: u32 = 32;
+const POW_MAX_HASHES: u64 = 16_000_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Resolved {
@@ -71,8 +72,17 @@ fn not_found() -> DlError {
 }
 
 fn parse_file_info(file: &Value) -> DlResult<FileInfo> {
-    if file.get("error").is_some() {
-        return Err(not_found());
+    if let Some(error) = file.get("error").filter(|value| !value.is_null()) {
+        let message = error.as_str().unwrap_or_default().trim();
+        log::warn!("[DropDrive] API error: {message}");
+        let lower = message.to_ascii_lowercase();
+        if lower.contains("not found")
+            || lower.contains("does not exist")
+            || lower.contains("deleted")
+        {
+            return Err(not_found());
+        }
+        return Err(unavailable());
     }
     if file.get("requiresPassword").and_then(Value::as_bool) == Some(true) {
         log::warn!("[DropDrive] The file requires a password.");
@@ -172,7 +182,7 @@ impl Session {
         let response = self.apply(builder, body).send().await?;
         let status = response.status().as_u16();
         remember_cookies(response.headers(), &mut self.cookies);
-        let text = response.text().await.unwrap_or_default();
+        let text = response.text().await?;
         let parsed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
         if status == 404 || status == 410 {
             return Err(not_found());
@@ -232,13 +242,20 @@ fn solve_challenge(challenge: &Value) -> DlResult<Vec<u64>> {
     if count == 0 || count > POW_MAX_COUNT || difficulty > POW_MAX_DIFFICULTY {
         return Err(unavailable());
     }
+    let expected_hashes = (count as u64).saturating_mul(1u64 << difficulty);
+    if expected_hashes > POW_MAX_HASHES {
+        log::warn!("[DropDrive] Proof of work challenge is too large ({expected_hashes} expected hashes).");
+        return Err(unavailable());
+    }
+    let mut input = String::with_capacity(seed.len() + 32);
     let mut nonces = Vec::with_capacity(count);
     for index in 0..count {
         let mut nonce = 0u64;
         loop {
-            let mut hasher = Sha256::new();
-            hasher.update(format!("{seed}:{index}:{nonce}").as_bytes());
-            let digest = hasher.finalize();
+            use std::fmt::Write as _;
+            input.clear();
+            write!(&mut input, "{seed}:{index}:{nonce}").expect("write to string");
+            let digest = Sha256::digest(input.as_bytes());
             if leading_zero_bits(&digest, difficulty) {
                 nonces.push(nonce);
                 break;
@@ -268,11 +285,16 @@ async fn verify(session: &mut Session) -> DlResult<()> {
             log::warn!("[DropDrive] Captcha challenge has no token.");
             continue;
         };
-        let nonces = match solve_challenge(challenge) {
-            Ok(nonces) => nonces,
-            Err(error) => {
+        let challenge_for_solving = challenge.clone();
+        let nonces = match tokio::task::spawn_blocking(move || solve_challenge(&challenge_for_solving)).await {
+            Ok(Ok(nonces)) => nonces,
+            Ok(Err(error)) => {
                 log::warn!("[DropDrive] Captcha challenge could not be solved: {error}");
                 continue;
+            }
+            Err(error) => {
+                log::warn!("[DropDrive] Captcha challenge solver stopped: {error}");
+                return Err(unavailable());
             }
         };
         let body = json!({
@@ -297,7 +319,10 @@ fn download_url(raw: &str) -> DlResult<String> {
     let url = base
         .join(raw.trim())
         .map_err(|_| DlError::msg("DropDrive returned an invalid download URL."))?;
-    if !matches!(url.scheme(), "http" | "https") {
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
         return Err(unavailable());
     }
     Ok(url.to_string())
@@ -319,7 +344,7 @@ async fn prime(url: &str) -> DlResult<()> {
     if status >= 400 {
         return Err(DlError::Http { status, body: None });
     }
-    let _ = response.chunk().await;
+    let _ = response.chunk().await?;
     Ok(())
 }
 
@@ -422,6 +447,10 @@ mod tests {
         assert!(parse_file_info(&json!({ "error": "File not found" }))
             .unwrap_err()
             .is(key::HOSTER_UNLOCK_FILE_NOT_FOUND));
+        assert!(parse_file_info(&json!({ "error": "Rate limited" }))
+            .unwrap_err()
+            .is(key::HOSTER_UNLOCK_UNAVAILABLE));
+        assert!(parse_file_info(&json!({ "error": null, "id": "x" })).is_ok());
         assert!(parse_file_info(&json!({ "id": "x", "requiresPassword": true }))
             .unwrap_err()
             .is(key::HOSTER_UNLOCK_UNAVAILABLE));
@@ -445,6 +474,7 @@ mod tests {
         assert!(solve_challenge(&json!({ "seed": "a", "count": 1000, "difficulty": 1 })).is_err());
         assert!(solve_challenge(&json!({ "seed": "a", "count": 1, "difficulty": 40 })).is_err());
         assert!(solve_challenge(&json!({ "count": 1, "difficulty": 1 })).is_err());
+        assert!(solve_challenge(&json!({ "seed": "a", "count": 256, "difficulty": 20 })).is_err());
     }
 
     #[test]
@@ -465,6 +495,11 @@ mod tests {
             .unwrap(),
             "https://cdn-us01.dropdrive.rip/file"
         );
+        assert!(parse_token_response(&json!({
+            "success": true,
+            "downloadUrl": "http://cdn-us01.dropdrive.rip/file"
+        }))
+        .is_err());
         assert!(parse_token_response(&json!({
             "success": false,
             "code": "DOWNLOAD_VERIFICATION_REQUIRED"

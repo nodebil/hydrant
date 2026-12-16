@@ -203,9 +203,14 @@ fn entry_options(state: &BatchState, entry: &Entry, url: &str) -> http::Options 
     }
     if provider == Provider::Hoster
         && let Some(downloader) = state.hoster_download.as_ref().and_then(downloader_of)
-        && let Some(size) = super::resolve::hoster_parallel_range_size(downloader)
     {
-        options.parallel_range_size = Some(size);
+        if super::resolve::hoster_single_connection(downloader) {
+            options.allow_parallel_ranges = false;
+            options.parallel_range_connections = Some(1);
+        }
+        if let Some(size) = super::resolve::hoster_parallel_range_size(downloader) {
+            options.parallel_range_size = Some(size);
+        }
     }
     options.probe_unbounded_range = provider == Provider::RealDebrid;
     if provider == Provider::RealDebrid {

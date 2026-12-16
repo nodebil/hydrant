@@ -28,6 +28,7 @@ const MAX_RETRY_WAIT: Duration = Duration::from_secs(10);
 pub(super) struct LiveSources {
     drawer: Tween,
     height: Rc<Cell<f32>>,
+    available: Cell<Option<(u64, bool)>>,
     generation: u64,
     running: Option<sources::Search>,
     started: Instant,
@@ -43,6 +44,7 @@ impl Default for LiveSources {
         LiveSources {
             drawer: Tween::new(0.0, 300.0, ease),
             height: Rc::default(),
+            available: Cell::new(None),
             generation: 0,
             running: None,
             started: Instant::now(),
@@ -88,8 +90,19 @@ fn turned_on() -> Vec<&'static dyn sources::Source> {
     sources
 }
 
-fn available(shop: &str) -> bool {
-    shop != "custom" && !turned_on().is_empty()
+fn available(shop: &str, cache: &Cell<Option<(u64, bool)>>) -> bool {
+    if shop == "custom" {
+        return false;
+    }
+    let revision = prefs::revision();
+    if let Some((cached, on)) = cache.get()
+        && cached == revision
+    {
+        return on;
+    }
+    let on = !turned_on().is_empty();
+    cache.set(Some((revision, on)));
+    on
 }
 
 fn fetch(url: &str) -> Result<String, String> {
@@ -125,6 +138,12 @@ fn try_fetch(url: &str, wait: Duration) -> Result<String, (String, Option<Durati
         let again = busy && wait <= MAX_RETRY_WAIT;
         return Err((format!("HTTP {status} for {url}"), again.then_some(wait)));
     }
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_PAGE_BYTES)
+    {
+        return Err((format!("{url} is too large for a page"), None));
+    }
     let mut page = Vec::new();
     response
         .take(MAX_PAGE_BYTES + 1)
@@ -146,7 +165,7 @@ impl GamePage {
             .repacks_state
             .as_ref()
             .is_some_and(|r| !r.list.is_empty())
-            || available(&self.route.shop)
+            || available(&self.route.shop, &self.live_sources.available)
     }
 
     fn search_live_sources(&mut self, cx: &mut Context<Self>) {
@@ -192,7 +211,7 @@ impl GamePage {
         now: Instant,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if !available(&self.route.shop) {
+        if !available(&self.route.shop, &self.live_sources.available) {
             return None;
         }
         let live = &self.live_sources;
