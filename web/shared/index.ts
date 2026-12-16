@@ -232,6 +232,9 @@ export const getDownloadersForUri = (uri: string) => {
   if (uri.startsWith("https://megadb.net/")) {
     return [Downloader.MegaDB];
   }
+  if (uri.startsWith("https://filesyard.com/f/")) {
+    return [Downloader.FilesYard];
+  }
   if (isArchiveOrgFileUri(uri)) {
     return [Downloader.ArchiveOrg];
   }
