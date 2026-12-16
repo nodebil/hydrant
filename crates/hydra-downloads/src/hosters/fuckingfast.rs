@@ -28,6 +28,14 @@ pub const PARTITION: &str = "persist:hydra-fuckingfast";
 pub trait Browser: Send + Sync {
     /// Opens the page if needed (cancelling an idle close) and navigates.
     fn load(&self, url: String) -> oneshot::Receiver<Result<(), String>>;
+    /// Navigates with the current page's origin as Referer (sites that
+    /// block foreign referers).
+    fn load_with_origin_referer(
+        &self,
+        url: String,
+    ) -> oneshot::Receiver<Result<(), String>> {
+        self.load(url)
+    }
     /// Runs `script` in the page; the result as JSON text.
     fn eval(&self, script: String) -> oneshot::Receiver<Result<String, String>>;
     /// Destroys the page.

@@ -38,6 +38,15 @@ impl Browser for WebviewBrowser {
         rx
     }
 
+    fn load_with_origin_referer(
+        &self,
+        url: String,
+    ) -> oneshot::Receiver<Result<(), String>> {
+        let (tx, rx) = oneshot::channel();
+        ui_thread::invoke(move |cx| load_with_origin_referer(url, tx, cx));
+        rx
+    }
+
     fn eval(&self, script: String) -> oneshot::Receiver<Result<String, String>> {
         let (tx, rx) = oneshot::channel();
         ui_thread::invoke(move |cx| eval(script, tx, cx));
@@ -153,6 +162,43 @@ fn load(url: String, tx: oneshot::Sender<Result<(), String>>, cx: &mut App) {
             };
             LOADING.with(|l| *l.borrow_mut() = Some(tx));
             if let Err(error) = open.webview.load_url(&url)
+                && let Some(tx) = LOADING.with(|l| l.borrow_mut().take())
+            {
+                let _ = tx.send(Err(error.to_string()));
+            }
+        },
+        cx,
+    );
+}
+
+/// Follow `url` with the current page's origin as the Referer: WebView2's
+/// navigation headers drop the Referer and pages can send a same-origin
+/// Referrer-Policy, so click a link whose referrer policy overrides both.
+fn load_with_origin_referer(
+    url: String,
+    tx: oneshot::Sender<Result<(), String>>,
+    cx: &mut App,
+) {
+    with_webview(
+        move |open| {
+            let Some(open) = open else {
+                let _ = tx.send(Err("The hoster page could not be opened.".into()));
+                return;
+            };
+            LOADING.with(|l| *l.borrow_mut() = Some(tx));
+            let href = serde_json::to_string(&url).unwrap_or_default();
+            let script = format!(
+                r#"(() => {{
+  const link = document.createElement("a");
+  link.href = {href};
+  link.referrerPolicy = "origin";
+  link.textContent = "download";
+  document.body.appendChild(link);
+  link.click();
+  return true;
+}})()"#
+            );
+            if let Err(error) = open.webview.evaluate_script(&script)
                 && let Some(tx) = LOADING.with(|l| l.borrow_mut().take())
             {
                 let _ = tx.send(Err(error.to_string()));

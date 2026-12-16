@@ -25,6 +25,9 @@ type Reply = Result<String, String>;
 #[derive(Deserialize, Serialize)]
 enum Request {
     Load(String),
+    LoadWithOriginReferer {
+        url: String,
+    },
     LoadAllowed {
         url: String,
         hosts: Vec<String>,
@@ -34,6 +37,7 @@ enum Request {
 
 enum Message {
     Load(String, oneshot::Sender<Result<(), String>>),
+    LoadWithOriginReferer(String, oneshot::Sender<Result<(), String>>),
     Eval(String, oneshot::Sender<Reply>),
     Close,
     CloseWhenIdle(Duration),
@@ -45,6 +49,15 @@ impl Browser for HelperBrowser {
     fn load(&self, url: String) -> oneshot::Receiver<Result<(), String>> {
         let (tx, rx) = oneshot::channel();
         let _ = self.0.send(Message::Load(url, tx));
+        rx
+    }
+
+    fn load_with_origin_referer(
+        &self,
+        url: String,
+    ) -> oneshot::Receiver<Result<(), String>> {
+        let (tx, rx) = oneshot::channel();
+        let _ = self.0.send(Message::LoadWithOriginReferer(url, tx));
         rx
     }
 
@@ -107,6 +120,19 @@ async fn serve(mut messages: async_mpsc::UnboundedReceiver<Message>, profile: &P
                     let _ = tx.send(result.map(|_| ()));
                 }
             }
+            Some(Message::LoadWithOriginReferer(url, mut tx)) => {
+                idle = None;
+                if let Some(result) = exchange(
+                    &mut helper,
+                    Request::LoadWithOriginReferer { url },
+                    profile,
+                    tx.closed(),
+                )
+                .await
+                {
+                    let _ = tx.send(result.map(|_| ()));
+                }
+            }
             Some(Message::Eval(script, mut tx)) => {
                 idle = None;
                 if let Some(result) =
@@ -133,7 +159,7 @@ async fn exchange(
     profile: &Path,
     cancelled: impl Future<Output = ()>,
 ) -> Option<Reply> {
-    if helper.is_none() && matches!(request, Request::Load(_)) {
+    if helper.is_none() && matches!(request, Request::Load(_) | Request::LoadWithOriginReferer { .. }) {
         match Helper::start(profile) {
             Ok(session) => *helper = Some(session),
             Err(error) => {
@@ -307,6 +333,29 @@ fn run_helper(profile: Option<PathBuf>, user_agent: Option<String>) -> anyhow::R
                 allowed.borrow_mut().clear();
                 finished.set(false);
                 match webview.load_url(&url) {
+                    Ok(()) => loading = true,
+                    Err(error) => reply(Err(error.to_string()))?,
+                }
+            }
+            Ok(Request::LoadWithOriginReferer { url }) => {
+                allowed.borrow_mut().clear();
+                finished.set(false);
+                // Clicking a link with an explicit referrer policy sends the
+                // current page's origin as the Referer even when the site
+                // sets a same-origin Referrer-Policy.
+                let href = serde_json::to_string(&url).unwrap_or_default();
+                let script = format!(
+                    r#"(() => {{
+  const link = document.createElement("a");
+  link.href = {href};
+  link.referrerPolicy = "origin";
+  link.textContent = "download";
+  document.body.appendChild(link);
+  link.click();
+  return true;
+}})()"#
+                );
+                match webview.evaluate_script(&script) {
                     Ok(()) => loading = true,
                     Err(error) => reply(Err(error.to_string()))?,
                 }
