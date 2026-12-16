@@ -27,11 +27,12 @@ pub enum Downloader {
     FileKeeper = 16,
     MegaDB = 20,
     FilesYard = 21,
+    DropDrive = 22,
 }
 
 impl Downloader {
     /// Every downloader, in numeric order.
-    pub const ALL: [Downloader; 18] = [
+    pub const ALL: [Downloader; 19] = [
         Downloader::RealDebrid,
         Downloader::Torrent,
         Downloader::Gofile,
@@ -50,6 +51,7 @@ impl Downloader {
         Downloader::FileKeeper,
         Downloader::MegaDB,
         Downloader::FilesYard,
+        Downloader::DropDrive,
     ];
 
     pub fn from_i64(value: i64) -> Option<Self> {
@@ -77,6 +79,7 @@ impl Downloader {
             Downloader::FileKeeper => "FileKeeper",
             Downloader::MegaDB => "MegaDB",
             Downloader::FilesYard => "FilesYard",
+            Downloader::DropDrive => "DropDrive",
         }
     }
 
@@ -98,7 +101,7 @@ impl Downloader {
             Downloader::ArchiveOrg => "ARCHIVE_ORG",
             Downloader::FileKeeper => "FILEKEEPER",
             Downloader::Torrent | Downloader::Hydra | Downloader::Epic => return None,
-            Downloader::MegaDB | Downloader::FilesYard => return None,
+            Downloader::MegaDB | Downloader::FilesYard | Downloader::DropDrive => return None,
         })
     }
 }
@@ -137,6 +140,9 @@ pub fn downloaders_for_uri(uri: &str) -> Vec<Downloader> {
     }
     if uri.starts_with("https://filesyard.com/f/") {
         return vec![FilesYard];
+    }
+    if uri.starts_with("https://dropdrive.rip/d/") || uri.starts_with("https://dropdrive.rip/f/") {
+        return vec![DropDrive];
     }
     if is_archive_org_file_uri(uri) {
         return vec![ArchiveOrg];
@@ -245,7 +251,7 @@ pub fn is_archive_org_file_uri(uri: &str) -> bool {
 // ---- repacks -------------------------------------------------------------
 
 /// Hoster downloaders that can fetch every part of a URI group in order.
-const MULTIPART_DOWNLOADERS: [Downloader; 10] = [
+const MULTIPART_DOWNLOADERS: [Downloader; 11] = [
     Downloader::Gofile,
     Downloader::PixelDrain,
     Downloader::Datanodes,
@@ -256,6 +262,7 @@ const MULTIPART_DOWNLOADERS: [Downloader; 10] = [
     Downloader::FileKeeper,
     Downloader::MegaDB,
     Downloader::FilesYard,
+    Downloader::DropDrive,
 ];
 /// A hoster downloader that can fetch every part of a URI group.
 pub fn is_multipart_downloader(downloader: Downloader) -> bool {
@@ -625,6 +632,6 @@ mod tests {
             .collect();
         let unique: HashSet<&&str> = flags.iter().collect();
         assert_eq!(unique.len(), flags.len());
-        assert_eq!(flags.len(), Downloader::ALL.len() - 5);
+        assert_eq!(flags.len(), Downloader::ALL.len() - 6);
     }
 }

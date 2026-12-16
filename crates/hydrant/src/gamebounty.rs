@@ -25,7 +25,7 @@ static PART_FILE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\.part(\d+)\.(?:rar|zip|7z)$").expect("part file pattern")
 });
 
-const HOSTS: [&[&str]; 6] = [
+const HOSTS: [&[&str]; 7] = [
     &["gofile.io"],
     &["vikingfile.com", "vik1ngfile.site"],
     &[
@@ -37,6 +37,7 @@ const HOSTS: [&[&str]; 6] = [
     &["pixeldrain.com"],
     &["datanodes.to"],
     &["filesyard.com"],
+    &["dropdrive.rip"],
 ];
 
 struct SearchResult {
@@ -605,13 +606,18 @@ mod tests {
             {
                 "name": "filesyard.com",
                 "links": [{ "url": wrapper("https://filesyard.com/f/abc", "elden-ring") }]
+            },
+            {
+                "name": "dropdrive.rip",
+                "links": [{ "url": wrapper("https://dropdrive.rip/d/PDpph34i", "elden-ring") }]
             }
         ]));
         let info = parse_post_json(&json, PAGE_URL, Some(1245620)).unwrap();
         assert_eq!(info.size.as_deref(), Some("1 GB"));
         assert_eq!(info.build.as_deref(), Some("1"));
         assert_eq!(info.updated.as_deref(), Some("2026-08-08T17:33:49.576Z"));
-        assert_eq!(info.links.len(), 3);
+        assert_eq!(info.links.len(), 4);
+        assert_eq!(info.links[3], vec!["https://dropdrive.rip/d/PDpph34i".to_string()]);
         assert_eq!(
             info.links[0],
             VIKING.iter().map(|url| url.to_string()).collect::<Vec<_>>()
