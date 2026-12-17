@@ -1,0 +1,48 @@
+name: New Hydra version
+
+# Opens one issue for each Hydra version that's newer than VERSION. It compares
+# the numbers because the release Hydra marks as latest can be an older one.
+
+on:
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Look for a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ours="$(tr -d '[:space:]' < VERSION)"
+          theirs="$(gh api 'repos/hydralauncher/hydra/releases?per_page=50' \
+            --jq '.[] | select(.prerelease | not) | .tag_name | select(test("^v[0-9]+[.][0-9]+[.][0-9]+$")) | ltrimstr("v")' |
+            sort -V | tail -n 1)"
+          [ -n "$theirs" ] || { echo "::error::Couldn't find Hydra's versions."; exit 1; }
+          echo "Hydrant is on Hydra $ours, the newest is $theirs" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$(printf '%s\n' "$ours" "$theirs" | sort -V | tail -n 1)" != "$ours" ] || exit 0
+
+          title="Hydra $theirs is out"
+          titles="$(gh issue list --state all --limit 500 --json title --jq '.[].title')"
+          if grep -Fxq "$title" <<< "$titles"; then
+            echo "There's already an issue for it."
+            exit 0
+          fi
+          gh issue create --title "$title" --assignee "$GITHUB_REPOSITORY_OWNER" --body "Hydrant is on Hydra $ours.
+
+          - [What's new](https://github.com/hydralauncher/hydra/releases/tag/v$theirs)
+          - [Code changes](https://github.com/hydralauncher/hydra/compare/v$ours...v$theirs)
+
+          After merging it, the next Hydrant release is number 1 again."
