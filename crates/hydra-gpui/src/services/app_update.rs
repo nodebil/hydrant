@@ -408,7 +408,11 @@ pub const EARLY_ACCESS_PREF: &str = "updateEarlyAccess";
 pub const REPORTS_OFF_PREF: &str = "disableUpdateReports";
 
 fn reports_enabled() -> bool {
-    !app::preference(REPORTS_OFF_PREF)
+    uses_hydra_feed() && !app::preference(REPORTS_OFF_PREF)
+}
+
+pub fn uses_hydra_feed() -> bool {
+    Config::from_env().is_ok_and(|config| config.releases_feed.is_some())
 }
 
 /// The release this install should take, with the page a manual install

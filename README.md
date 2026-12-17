@@ -37,7 +37,7 @@ Hydrant has its own page in the settings. Pick your keyboard shortcuts, hide the
 
 ## Get it
 
-Download the zip from [Releases](https://github.com/nodebil/hydrant/releases), unzip it anywhere and run `Hydrant.exe`. To update, quit Hydrant and replace the folder. Your library and settings stay.
+Download the zip from [Releases](https://github.com/nodebil/hydrant/releases), unzip it anywhere and run `Hydrant.exe`. After that, it updates itself, and your library and settings stay.
 
 It runs on 64-bit Windows 10 and 11. The app isn't signed, so Windows may warn you the first time.
 

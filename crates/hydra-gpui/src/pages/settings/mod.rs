@@ -1146,26 +1146,28 @@ impl SettingsPage {
             })
             .when(cfg!(windows), |d| d.child(self.graphics(&p, window, cx)))
             .child(group(tr("settings.appearance")).child(self.appearance(cx)))
-            .child(
-                group(tr("settings.updates"))
-                    .child(self.hinted(
-                        crate::services::app_update::EARLY_ACCESS_PREF,
-                        tr("settings.update_early_access"),
-                        tr("settings.update_early_access_hint"),
-                        prefs::flag(&p, crate::services::app_update::EARLY_ACCESS_PREF),
-                        true,
-                        cx,
-                    ))
-                    // stored as its opposite, so the reports are on by default
-                    .child(self.hinted(
-                        crate::services::app_update::REPORTS_OFF_PREF,
-                        tr("settings.update_reports"),
-                        tr("settings.update_reports_hint"),
-                        !prefs::flag(&p, crate::services::app_update::REPORTS_OFF_PREF),
-                        true,
-                        cx,
-                    )),
-            )
+            .when(crate::services::app_update::uses_hydra_feed(), |d| {
+                d.child(
+                    group(tr("settings.updates"))
+                        .child(self.hinted(
+                            crate::services::app_update::EARLY_ACCESS_PREF,
+                            tr("settings.update_early_access"),
+                            tr("settings.update_early_access_hint"),
+                            prefs::flag(&p, crate::services::app_update::EARLY_ACCESS_PREF),
+                            true,
+                            cx,
+                        ))
+                        // stored as its opposite, so the reports are on by default
+                        .child(self.hinted(
+                            crate::services::app_update::REPORTS_OFF_PREF,
+                            tr("settings.update_reports"),
+                            tr("settings.update_reports_hint"),
+                            !prefs::flag(&p, crate::services::app_update::REPORTS_OFF_PREF),
+                            true,
+                            cx,
+                        )),
+                )
+            })
             .into_any_element()
     }
 

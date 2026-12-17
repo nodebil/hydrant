@@ -1,7 +1,11 @@
 name: Hydrant release
 
 # Run by hand on main. Tests Hydrant, builds the Windows zip and puts it in a
-# draft release. Publishing the draft creates the tag.
+# draft release. Publishing the draft creates the tag, and Hydrant updates
+# itself from the latest release: latest.yml names the zip, signed with
+# HYDRANT_SIGNING_KEY (a secret). Its public half is HYDRA_UPDATE_PUBLIC_KEY
+# (a variable). Installs only take updates signed with the key they were built
+# with, so a new key means everyone downloads the next release by hand.
 
 on:
   workflow_dispatch:
@@ -35,6 +39,18 @@ jobs:
     steps:
       - name: Check out Git repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check the signing key
+        env:
+          SIGNING_KEY: ${{ secrets.HYDRANT_SIGNING_KEY }}
+          PUBLIC_KEY: ${{ vars.HYDRA_UPDATE_PUBLIC_KEY }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ -n "$SIGNING_KEY" ] || fail "The secret HYDRANT_SIGNING_KEY is missing."
+          [ -n "$PUBLIC_KEY" ] || fail "The repository variable HYDRA_UPDATE_PUBLIC_KEY is missing."
+          (umask 077; printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/key.pem")
+          [ "$(python3 tools/release/manifest.py public-key --key "$RUNNER_TEMP/key.pem")" = "$PUBLIC_KEY" ] ||
+            fail "HYDRANT_SIGNING_KEY and HYDRA_UPDATE_PUBLIC_KEY don't belong together."
 
       - name: Work out the version
         id: version
@@ -84,6 +100,8 @@ jobs:
     timeout-minutes: 300
     env:
       ABOUT_VERSION: "0.9.3"
+      HYDRA_UPDATE_FEED_URL: https://github.com/${{ github.repository }}/releases/latest/download
+      HYDRA_UPDATE_PUBLIC_KEY: ${{ vars.HYDRA_UPDATE_PUBLIC_KEY }}
     defaults:
       run:
         shell: pwsh
@@ -167,6 +185,16 @@ jobs:
           } > new.md
           [ -s new.md ] || printf 'Updated to Hydra %s.\n\n' "$base" > new.md
 
+      - name: Sign the update file
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          SIGNING_KEY: ${{ secrets.HYDRANT_SIGNING_KEY }}
+        run: |
+          (umask 077; printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/key.pem")
+          bash tools/release/hydrant-feed.sh dist/*.zip "$VERSION" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION" "$RUNNER_TEMP/key.pem"
+          cat dist/latest.yml
+
       - name: Create the draft
         env:
           GH_TOKEN: ${{ github.token }}
@@ -182,11 +210,11 @@ jobs:
 
           ## Install
 
-          Unzip it anywhere and start \`Hydrant.exe\`. To update, close Hydrant and replace the folder; your library and settings are kept elsewhere.
+          Unzip it anywhere and start \`Hydrant.exe\`. After that, Hydrant updates itself. To update by hand, close Hydrant and replace the folder; your library and settings are kept elsewhere.
 
           The app isn't signed, so Windows may warn about it. Hydrant is an unofficial fork and isn't made or supported by the Hydra team.
 
           SHA-256: \`$(sha256sum dist/*.zip | cut -d' ' -f1)\`
           NOTES
-          gh release create "v$VERSION" dist/*.zip --draft --target "$GITHUB_SHA" --title "Hydrant $VERSION" --notes-file notes.md
+          gh release create "v$VERSION" dist/*.zip dist/latest.yml dist/latest.yml.sig --draft --target "$GITHUB_SHA" --title "Hydrant $VERSION" --notes-file notes.md
           echo "The draft is on https://github.com/$GH_REPO/releases" >> "$GITHUB_STEP_SUMMARY"
