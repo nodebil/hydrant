@@ -186,6 +186,17 @@ impl SettingsPage {
             .when(!sources.is_empty(), |d| {
                 d.child(group(tr("hydrant.live_title")).children(sources))
             })
+            .child(
+                div()
+                    .pt(px(8.))
+                    .text_size(px(theme::SMALL_SIZE))
+                    .text_color(hex(theme::MUTED))
+                    .child(format!(
+                        "{} {}",
+                        ::hydrant::NAME,
+                        hydra_core::config::app_version()
+                    )),
+            )
             .track_focus(&self.hydrant_keybinds.focus)
             .on_key_down(cx.listener(|page, ev: &gpui::KeyDownEvent, _, cx| {
                 if page.hydrant_keybinds.recording.is_none() {
