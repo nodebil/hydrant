@@ -104,9 +104,6 @@ pub struct Sidebar {
     /// distance, so two quick clicks on neighbouring rows read as one).
     last_click: Option<SharedString>,
     shadow: theme::Tween,
-    /// The GLOBAL_LEADERBOARDS feature from the cached flags (no /features
-    /// call).
-    leaderboards: bool,
     on_library: bool,
     /// The shell's current page (the active menu entry).
     route: RouteName,
@@ -232,9 +229,6 @@ impl Sidebar {
             avatar.set_wanted(HashSet::from([url.clone()]));
             avatar.request(&url, Recipe::Square { px }, px);
         }
-        let leaderboards = data::local_storage(&shared.db, "features")
-            .and_then(|v| serde_json::from_str::<Vec<String>>(&v).ok())
-            .is_some_and(|f| f.iter().any(|n| n == "GLOBAL_LEADERBOARDS"));
         Sidebar {
             shared,
             filters,
@@ -262,7 +256,6 @@ impl Sidebar {
             selected: None,
             last_click: None,
             shadow: theme::Tween::new(0.0, 200.0, ease),
-            leaderboards,
             on_library: true,
             route: RouteName::Library,
             download_icon: DownloadIcon::new(target),
@@ -1291,8 +1284,8 @@ impl Sidebar {
                 landed_at,
             )
             .into_any_element();
-        let hide_leaderboards =
-            crate::services::prefs::tweak_on(hydrant::Tweak::HideLeaderboards);
+        let leaderboards = crate::services::features::enabled("GLOBAL_LEADERBOARDS")
+            && !crate::services::prefs::tweak_on(hydrant::Tweak::HideLeaderboards);
         let menu = div()
             .flex()
             .flex_col()
@@ -1334,7 +1327,7 @@ impl Sidebar {
                 flash,
                 cx,
             ))
-            .when(self.leaderboards && !hide_leaderboards, |d| {
+            .when(leaderboards, |d| {
                 d.child(
                     entry(
                         "leaderboards",

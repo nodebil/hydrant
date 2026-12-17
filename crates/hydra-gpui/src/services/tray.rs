@@ -80,7 +80,8 @@ fn label(title: &str) -> String {
 /// The menu actions, run on the UI thread.
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub(crate) enum Action {
-    Open,
+    /// With the click's activation token, when the desktop gives one.
+    Open(Option<String>),
     Game(String),
     Quit,
 }
@@ -88,13 +89,13 @@ pub(crate) enum Action {
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub(crate) fn run(action: Action, cx: &mut gpui::App) {
     super::analytics::pressed(match action {
-        Action::Open => "tray_open",
+        Action::Open(_) => "tray_open",
         Action::Game(_) => "tray_game",
         Action::Quit => "tray_quit",
     });
     match action {
         // the main window shows (or a new one opens)
-        Action::Open => crate::services::deeplink::show_main_window(cx),
+        Action::Open(token) => crate::services::deeplink::show_main_window_with(token, cx),
         // the game's executable opens
         Action::Game(executable) => {
             let _ = std::thread::Builder::new()
@@ -396,6 +397,17 @@ mod imp {
         label.replace('_', "__")
     }
 
+    /// The running click's activation token. Some desktops send it just after
+    /// the click.
+    fn click_token() -> Option<String> {
+        (0..20).find_map(|_| {
+            ksni::current_xdg_activation_token().or_else(|| {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+                None
+            })
+        })
+    }
+
     fn item(
         label: &str,
         action: impl Fn() -> Action + Send + 'static,
@@ -413,7 +425,7 @@ mod imp {
 
     impl ksni::Tray for HydraTray {
         fn id(&self) -> String {
-            "hydralauncher".into()
+            "hydrant".into()
         }
 
         fn title(&self) -> String {
@@ -433,11 +445,15 @@ mod imp {
 
         // click: show the main window
         fn activate(&mut self, _x: i32, _y: i32) {
-            crate::ui_thread::invoke(|cx| super::run(Action::Open, cx));
+            let token = click_token();
+            crate::ui_thread::invoke(move |cx| super::run(Action::Open(token), cx));
         }
 
         fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
-            let mut menu = vec![item(&self.open, || Action::Open), ksni::MenuItem::Separator];
+            let mut menu = vec![
+                item(&self.open, || Action::Open(click_token())),
+                ksni::MenuItem::Separator,
+            ];
             for game in &self.games {
                 let executable = game.executable.clone();
                 menu.push(item(&game.label, move || Action::Game(executable.clone())));

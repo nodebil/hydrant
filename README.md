@@ -6,7 +6,7 @@
 
 **[Hydra](https://github.com/hydralauncher/hydra), with a bit added on the end.**
 
-[Download for Windows](https://github.com/nodebil/hydrant/releases) · [Ideas and bugs](https://github.com/nodebil/hydrant/issues)
+[Download](https://github.com/nodebil/hydrant/releases) · [Ideas and bugs](https://github.com/nodebil/hydrant/issues)
 
 <img src="docs/hydrant.png" alt="A game page in Hydrant"/>
 
@@ -28,9 +28,33 @@ Hydrant has its own page in the settings, where you can switch a change off to g
 
 ## Get it
 
-Download the zip from [Releases](https://github.com/nodebil/hydrant/releases), unzip it anywhere and run `Hydrant.exe`. After that, it updates itself, and your library and settings stay.
+Get the file for your system from [Releases](https://github.com/nodebil/hydrant/releases). After that, it updates itself, and your library and settings stay.
 
-It runs on 64-bit Windows 10 and 11. The app isn't signed, so Windows may warn you the first time.
+- **Windows 10 and 11:** download the zip, unzip it anywhere and run `Hydrant.exe`. The app isn't signed, so Windows may warn you the first time.
+- **Linux:** download the AppImage, allow it to run (`chmod +x Hydrant-*.AppImage`) and open it. It needs a system from about 2024 or newer, such as Ubuntu 24.04.
+
+Both need a 64-bit (x86-64) computer.
+
+<details>
+<summary><b>Windows games don't start on Ubuntu?</b></summary>
+
+Since 24.04, Ubuntu blocks the sandbox that Proton runs games in. Ubuntu has its own rule that allows it, but it's off by default. These commands turn it on, and you only need them once:
+
+```bash
+sudo apt install apparmor-profiles
+sudo ln -s /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/
+sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+```
+
+Any program can then use `bwrap` to make a sandbox, but what runs inside gets no extra rights. The rest of Ubuntu's protection stays on. To undo it:
+
+```bash
+sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+sudo rm /etc/apparmor.d/bwrap-userns-restrict
+```
+
+Don't run Hydrant itself with `sudo`.
+</details>
 
 ## Good to know
 

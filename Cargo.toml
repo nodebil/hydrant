@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
-exclude = ["third_party/rusty-leveldb"]
+exclude = ["third_party/rusty-leveldb", "third_party/gpui_ce_linux"]
 
 [workspace.package]
 version = "0.1.0"
@@ -128,3 +128,4 @@ gpui_ce_windows = { git = "https://github.com/hydralauncher/gpui-ce", rev = "760
 # (HYDRA-PATCHES.md, "gpui_ce_wgpu 0.3.0").
 gpui_ce_wgpu = { git = "https://github.com/hydralauncher/gpui-ce", rev = "7600477a345018c2d60398087b76601ca559a944" }
 rusty-leveldb = { path = "third_party/rusty-leveldb" }
+gpui_ce_linux = { path = "third_party/gpui_ce_linux" }
