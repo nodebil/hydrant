@@ -485,6 +485,8 @@ fn main() {
             // the tray, then --hidden (auto-launch) and cold-start "run"
             // links stay in the tray when there is one to come back from
             services::tray::init();
+            #[cfg(target_os = "linux")]
+            services::menu_entry::install();
             let start_hidden = services::tray::available()
                 && (args.hidden
                     || services::deeplink::is_background(

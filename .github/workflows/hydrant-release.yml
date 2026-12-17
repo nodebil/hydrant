@@ -1,8 +1,9 @@
 name: Hydrant release
 
-# Run by hand on main. Tests Hydrant, builds the Windows zip and puts it in a
-# draft release. Publishing the draft creates the tag, and Hydrant updates
-# itself from the latest release: latest.yml names the zip, signed with
+# Run by hand on main. Tests Hydrant, builds the Windows zip and the Linux
+# AppImage and puts them in a draft release. Publishing the draft creates the
+# tag, and Hydrant updates itself from the latest release: latest.yml names the
+# zip and latest-linux.yml the AppImage, both signed with
 # HYDRANT_SIGNING_KEY (a secret). Its public half is HYDRA_UPDATE_PUBLIC_KEY
 # (a variable). Installs only take updates signed with the key they were built
 # with, so a new key means everyone downloads the next release by hand.
@@ -25,6 +26,9 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
+  ABOUT_VERSION: "0.9.3"
+  HYDRA_UPDATE_FEED_URL: https://github.com/${{ github.repository }}/releases/latest/download
+  HYDRA_UPDATE_PUBLIC_KEY: ${{ vars.HYDRA_UPDATE_PUBLIC_KEY }}
   MAIN_VITE_API_URL: ${{ vars.MAIN_VITE_API_URL }}
   MAIN_VITE_AUTH_URL: ${{ vars.MAIN_VITE_AUTH_URL }}
   MAIN_VITE_CHECKOUT_URL: ${{ vars.MAIN_VITE_CHECKOUT_URL }}
@@ -39,6 +43,13 @@ jobs:
     steps:
       - name: Check out Git repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check that our patched libraries are used
+        run: |
+          if grep -A1 -F '[[patch.unused]]' Cargo.lock; then
+            echo "::error::Hydra uses another version of the library above, so our patch is skipped. See its folder in third_party."
+            exit 1
+          fi
 
       - name: Check the signing key
         env:
@@ -98,10 +109,6 @@ jobs:
     needs: version
     runs-on: windows-2025
     timeout-minutes: 300
-    env:
-      ABOUT_VERSION: "0.9.3"
-      HYDRA_UPDATE_FEED_URL: https://github.com/${{ github.repository }}/releases/latest/download
-      HYDRA_UPDATE_PUBLIC_KEY: ${{ vars.HYDRA_UPDATE_PUBLIC_KEY }}
     defaults:
       run:
         shell: pwsh
@@ -144,9 +151,87 @@ jobs:
           retention-days: 7
           overwrite: true
 
+  # The AppImage needs the glibc it was built with or newer, hence Ubuntu 24.04.
+  # The steps are the ones in build.yml's Linux job.
+  linux:
+    name: Linux AppImage
+    needs: version
+    runs-on: ubuntu-24.04
+    container: ubuntu:24.04
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Install git
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git
+
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Install FFmpeg and the build environment
+        uses: ./.github/actions/linux-deps
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: x86_64-pc-windows-gnu,i686-pc-windows-gnu
+
+      - name: Install packaging tools
+        env:
+          LINUXDEPLOY_RELEASE: 1-alpha-20251107-1
+          LINUXDEPLOY_SHA256: c20cd71e3a4e3b80c3483cef793cda3f4e990aca14014d23c544ca3ce1270b4d
+          CARGO_ABOUT_SHA256: 3ad1e94ea1e63d69d1961f4fb15ccbbe9575d906111f96d2cb4dce6df48f71b4
+        run: |
+          apt-get install -y --no-install-recommends python3 python3-venv file gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
+          python3 -m venv "$RUNNER_TEMP/zigbuild"
+          "$RUNNER_TEMP/zigbuild/bin/pip" install --no-cache-dir ziglang==0.14.1 cargo-zigbuild==0.20.1
+          echo "$RUNNER_TEMP/zigbuild/bin" >> "$GITHUB_PATH"
+
+          linuxdeploy="$RUNNER_TEMP/linuxdeploy-x86_64.AppImage"
+          curl -fsSL -o "$linuxdeploy" "https://github.com/linuxdeploy/linuxdeploy/releases/download/$LINUXDEPLOY_RELEASE/linuxdeploy-x86_64.AppImage"
+          echo "$LINUXDEPLOY_SHA256  $linuxdeploy" | sha256sum -c -
+          chmod +x "$linuxdeploy"
+          echo "LINUXDEPLOY=$linuxdeploy" >> "$GITHUB_ENV"
+
+          about="cargo-about-$ABOUT_VERSION-x86_64-unknown-linux-musl"
+          curl -fsSL -o "$RUNNER_TEMP/$about.tar.gz" "https://github.com/EmbarkStudios/cargo-about/releases/download/$ABOUT_VERSION/$about.tar.gz"
+          echo "$CARGO_ABOUT_SHA256  $RUNNER_TEMP/$about.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$about.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$about" >> "$GITHUB_PATH"
+
+      - name: Build the helpers for Windows games
+        run: |
+          bash tools/package/build-epic-prerequisite-runner.sh
+          bash tools/package/build-wine-helpers.sh
+
+      - name: Build and package
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          echo "$VERSION" > VERSION
+          bash tools/package/package-linux.sh --formats appimage --out "$GITHUB_WORKSPACE/dist"
+
+      - name: Keep the AppImage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hydrant-linux-x64
+          path: dist/*.AppImage
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
+
   draft:
     name: Draft release
-    needs: [version, test, windows]
+    needs: [version, test, windows, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -157,10 +242,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Get the zip
+      - name: Get the zip and the AppImage
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: hydrant-windows-x64
+          pattern: hydrant-*
+          merge-multiple: true
           path: dist
 
       # Hydrant's own commits since its last release, without the ones merged
@@ -185,15 +271,17 @@ jobs:
           } > new.md
           [ -s new.md ] || printf 'Updated to Hydra %s.\n\n' "$base" > new.md
 
-      - name: Sign the update file
+      - name: Sign the update files
         env:
           VERSION: ${{ needs.version.outputs.version }}
           SIGNING_KEY: ${{ secrets.HYDRANT_SIGNING_KEY }}
         run: |
           (umask 077; printf '%s\n' "$SIGNING_KEY" > "$RUNNER_TEMP/key.pem")
-          bash tools/release/hydrant-feed.sh dist/*.zip "$VERSION" \
-            "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION" "$RUNNER_TEMP/key.pem"
-          cat dist/latest.yml
+          for file in dist/*.zip dist/*.AppImage; do
+            bash tools/release/hydrant-feed.sh "$file" "$VERSION" \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION" "$RUNNER_TEMP/key.pem"
+          done
+          cat dist/latest.yml dist/latest-linux.yml
 
       - name: Create the draft
         env:
@@ -210,11 +298,17 @@ jobs:
 
           ## Install
 
-          Unzip it anywhere and start \`Hydrant.exe\`. After that, Hydrant updates itself. To update by hand, close Hydrant and replace the folder; your library and settings are kept elsewhere.
+          **Windows:** unzip it anywhere and start \`Hydrant.exe\`. The app isn't signed, so Windows may warn about it.
 
-          The app isn't signed, so Windows may warn about it. Hydrant is an unofficial fork and isn't made or supported by the Hydra team.
+          **Linux:** allow the AppImage to run as a program (\`chmod +x\`) and open it. It needs Ubuntu 24.04 or something as new.
 
-          SHA-256: \`$(sha256sum dist/*.zip | cut -d' ' -f1)\`
+          After that, Hydrant updates itself. To update by hand, close Hydrant and replace the folder or the AppImage; your library and settings are kept elsewhere.
+
+          Hydrant is an unofficial fork and isn't made or supported by the Hydra team.
+
+          SHA-256 of the zip: \`$(sha256sum dist/*.zip | cut -d' ' -f1)\`
+
+          SHA-256 of the AppImage: \`$(sha256sum dist/*.AppImage | cut -d' ' -f1)\`
           NOTES
-          gh release create "v$VERSION" dist/*.zip dist/latest.yml dist/latest.yml.sig --draft --target "$GITHUB_SHA" --title "Hydrant $VERSION" --notes-file notes.md
+          gh release create "v$VERSION" dist/*.zip dist/*.AppImage dist/latest*.yml dist/latest*.yml.sig --draft --target "$GITHUB_SHA" --title "Hydrant $VERSION" --notes-file notes.md
           echo "The draft is on https://github.com/$GH_REPO/releases" >> "$GITHUB_STEP_SUMMARY"

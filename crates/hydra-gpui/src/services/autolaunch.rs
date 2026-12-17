@@ -68,7 +68,7 @@ pub fn desktop_entry(exe: &str, hidden: bool) -> String {
 }
 
 #[cfg(target_os = "linux")]
-fn exec_program(exe: &str) -> String {
+pub(super) fn exec_program(exe: &str) -> String {
     let reserved = |c: char| c.is_whitespace() || "\"'\\><~|&;$*?#()`%=".contains(c);
     if !exe.chars().any(reserved) {
         return exe.to_string();

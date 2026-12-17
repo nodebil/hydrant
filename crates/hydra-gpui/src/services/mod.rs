@@ -24,6 +24,8 @@ pub mod deeplink;
 pub mod deleting;
 pub mod download_indicator;
 pub mod downloads;
+#[cfg(target_os = "linux")]
+pub mod menu_entry;
 // Hydrant is another app than Hydra, so it never uninstalls it: not started.
 #[allow(dead_code)]
 pub mod electron_cleanup;

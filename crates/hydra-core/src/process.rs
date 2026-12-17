@@ -64,7 +64,7 @@ pub fn remove_hydra_appimage_environment(command: &mut Command) {
         return;
     };
     if !std::env::current_exe().is_ok_and(|exe| exe.starts_with(&app_dir))
-        || !app_dir.join("hydra-neo.desktop").is_file()
+        || !app_dir.join("hydrant.desktop").is_file()
     {
         return;
     }

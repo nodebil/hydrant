@@ -75,9 +75,20 @@ pub fn take_pending() -> Vec<String> {
 /// Restores, shows and focuses the main window (the tray brings it back
 /// too).
 pub fn show_main_window(cx: &mut App) {
+    show_main_window_with(None, cx);
+}
+
+/// [`show_main_window`] with the token of the click that asked for it: Wayland
+/// doesn't bring a window forward without one.
+pub fn show_main_window_with(token: Option<String>, cx: &mut App) {
+    let activate = move |window: &gpui::Window| {
+        if !token.is_some_and(|token| window.activate_with_token(&token)) {
+            window.activate();
+        }
+    };
     // Big Picture takes the focus while it is open
     if let Some(window) = crate::big_picture::window() {
-        let _ = window.update(cx, |_, window, _| window.activate());
+        let _ = window.update(cx, |_, window, _| activate(window));
         return;
     }
     let Some(window) = crate::shell::main_window(cx) else {
@@ -87,7 +98,7 @@ pub fn show_main_window(cx: &mut App) {
         if !show_in_place(window) {
             window.set_visible(true);
         }
-        window.activate();
+        activate(window);
         crate::services::main_window::mark_shown();
     });
     // a shown window lost its overlay while hidden
@@ -282,12 +293,12 @@ pub fn register_protocol() {
             log::error!("Failed to register {PROTOCOL}://: {error}");
         }
     }
-    // Linux: the package installs hydralauncher.desktop with the MimeType;
-    // make it the scheme's default handler with xdg-settings.
+    // Linux: a desktop file with the MimeType, when there is one, becomes the
+    // scheme's default handler with xdg-settings. An installed Hydra keeps it.
     #[cfg(target_os = "linux")]
     std::thread::spawn(|| {
         use std::process::{Command, Stdio};
-        const DESKTOP_FILE: &str = "hydralauncher.desktop";
+        const DESKTOP_FILE: &str = "hydrant.desktop";
         // XDG_DATA_HOME, then XDG_DATA_DIRS (a package installed it)
         let home = std::env::var_os("XDG_DATA_HOME")
             .map(std::path::PathBuf::from)
@@ -316,7 +327,7 @@ pub fn register_protocol() {
             .output()
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
             .unwrap_or_default();
-        if current == DESKTOP_FILE {
+        if !current.is_empty() {
             return;
         }
         let status = hydra_core::process::command("xdg-settings")

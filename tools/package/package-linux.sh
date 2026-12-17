@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Release build of Hydra for Linux:
-#   Hydra-Neo-<version>-<commit>-x86_64.AppImage   (linuxdeploy)
-#   Hydra-Neo-<version>-<commit>-amd64.deb         (dpkg-deb, dpkg-shlibdeps)
+#   Hydrant-<version>-<commit>-x86_64.AppImage   (linuxdeploy)
+#   Hydrant-<version>-<commit>-amd64.deb         (dpkg-deb, dpkg-shlibdeps)
 #
 # Both carry the sidecars beside the executable, where Hydra looks for them
-# (current_exe's folder: usr/bin in the AppImage, /opt/hydra-neo in the deb);
+# (current_exe's folder: usr/bin in the AppImage, /opt/hydrant in the deb);
 # paths below are in the repository: libhydra_torrent_bridge.so,
 # libhydra_overlay_vulkan.so, umu-run, 7zzs, legendary/ (legendary/linux/x64
 # with resources/legendary's LICENSE and NOTICE.md) and epic/
@@ -166,7 +166,7 @@ bash "$HERE/check-glibc.sh" "$LAYER" "$LAYER_GLIBC"
 VERSION=$(tr -d '[:space:]' < "$REPO/VERSION")
 [ -n "$VERSION" ] || { echo "no version in $REPO/VERSION" >&2; exit 1; }
 COMMIT=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo local)
-NAME="Hydra-Neo-$VERSION-$COMMIT"
+NAME="Hydrant-$VERSION-$COMMIT"
 WORK="$OUT/$NAME"
 rm -rf "$WORK"
 mkdir -p "$WORK"
@@ -267,13 +267,13 @@ DESKTOP_COMMENT="Game launcher"
 desktop_file() { # $1 = Exec command
   cat <<DESKTOP
 [Desktop Entry]
-Name=Hydra
+Name=Hydrant
 Comment=$DESKTOP_COMMENT
 Exec=$1 %U
 Terminal=false
 Type=Application
-Icon=hydra-neo
-StartupWMClass=hydra-neo
+Icon=hydrant
+StartupWMClass=hydrant
 MimeType=x-scheme-handler/hydralauncher;
 Categories=Game;
 DESKTOP
@@ -291,8 +291,8 @@ if want appimage; then
   mv "$APPDIR/usr/bin/libhydra_torrent_bridge.so" "$APPDIR/usr/lib/"
   mv "$APPDIR/usr/bin/lib/"* "$APPDIR/usr/lib/"
   rmdir "$APPDIR/usr/bin/lib"
-  desktop_file hydra > "$APPDIR/usr/share/applications/hydra-neo.desktop"
-  cp "$ICON" "$APPDIR/usr/share/icons/hicolor/256x256/apps/hydra-neo.png"
+  desktop_file hydra > "$APPDIR/usr/share/applications/hydrant.desktop"
+  cp "$ICON" "$APPDIR/usr/share/icons/hicolor/256x256/apps/hydrant.png"
 
   EXCLUDES=(
     "libgtk-3.so*" "libgdk-3.so*" "libwebkit2gtk-4.1.so*" "libjavascriptcoregtk-4.1.so*"
@@ -309,6 +309,29 @@ if want appimage; then
   args=()
   for pattern in "${EXCLUDES[@]}"; do args+=(--exclude-library "$pattern"); done
 
+  # FFmpeg won't load without libva and libvdpau, and a fresh Ubuntu has
+  # neither. These copies are only for systems without their own: those fit
+  # the system's video drivers.
+  mkdir -p "$APPDIR/apprun-hooks"
+  for lib in libva.so.2 libva-drm.so.2 libvdpau.so.1; do
+    path=$(ldconfig -p | awk -v lib="$lib" '$1 == lib && /x86-64/ && !path { path = $NF } END { print path }')
+    [ -n "$path" ] || { echo "$lib not found (libva-dev, libvdpau-dev)" >&2; exit 1; }
+    mkdir -p "$APPDIR/usr/lib/fallback/$lib"
+    cp -L "$path" "$APPDIR/usr/lib/fallback/$lib/$lib"
+  done
+  for package in libva2 libvdpau1; do
+    cp "/usr/share/doc/$package/copyright" "$APPDIR/usr/bin/licenses/$package.txt"
+  done
+  cat > "$APPDIR/apprun-hooks/fallback-libraries.sh" <<'HOOK'
+system_libraries="$(PATH="$PATH:/usr/sbin:/sbin" ldconfig -p 2> /dev/null || true)"
+for folder in "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"/../usr/lib/fallback/*; do
+  case "$system_libraries" in
+    *"$(basename "$folder") "*) ;;
+    *) export LD_LIBRARY_PATH="$folder${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+  esac
+done
+HOOK
+
   # no FUSE needed (containers, CI): AppImages extract themselves and run
   OUTPUT="$NAME-x86_64.AppImage"
   # linuxdeploy only looks at usr/bin's own files (not legendary/)
@@ -321,8 +344,8 @@ if want appimage; then
       --appdir "$APPDIR" \
       --executable "$APPDIR/usr/bin/hydra" \
       --library "$APPDIR/usr/lib/libhydra_torrent_bridge.so" \
-      --desktop-file "$APPDIR/usr/share/applications/hydra-neo.desktop" \
-      --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/hydra-neo.png" \
+      --desktop-file "$APPDIR/usr/share/applications/hydrant.desktop" \
+      --icon-file "$APPDIR/usr/share/icons/hicolor/256x256/apps/hydrant.png" \
       "${args[@]}" \
       --output appimage
   )
@@ -338,22 +361,22 @@ fi
 # hicolor icon; its after-install script refreshes the desktop database.
 if want deb; then
   DEB_ROOT="$WORK/deb"
-  PREFIX=/opt/hydra-neo
+  PREFIX=/opt/hydrant
   mkdir -p "$DEB_ROOT/opt" "$DEB_ROOT/usr/bin" "$DEB_ROOT/usr/share/applications" \
     "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps" "$DEB_ROOT/DEBIAN"
   cp -a "$PAYLOAD" "$DEB_ROOT$PREFIX"
   # shellcheck disable=SC2016
   patchelf --set-rpath '$ORIGIN:$ORIGIN/lib' "$DEB_ROOT$PREFIX/hydra"
-  ln -s "$PREFIX/hydra" "$DEB_ROOT/usr/bin/hydra-neo"
-  desktop_file "$PREFIX/hydra" > "$DEB_ROOT/usr/share/applications/hydra-neo.desktop"
-  cp "$ICON" "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/hydra-neo.png"
-  chmod 644 "$DEB_ROOT/usr/share/applications/hydra-neo.desktop" \
-    "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/hydra-neo.png"
+  ln -s "$PREFIX/hydra" "$DEB_ROOT/usr/bin/hydrant"
+  desktop_file "$PREFIX/hydra" > "$DEB_ROOT/usr/share/applications/hydrant.desktop"
+  cp "$ICON" "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/hydrant.png"
+  chmod 644 "$DEB_ROOT/usr/share/applications/hydrant.desktop" \
+    "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/hydrant.png"
   find "$DEB_ROOT" -type d -exec chmod 755 {} +
 
   SHLIBS="$WORK/shlibdeps"
   mkdir -p "$SHLIBS/debian"
-  printf 'Source: hydra-neo\n\nPackage: hydra-neo\nArchitecture: amd64\n' > "$SHLIBS/debian/control"
+  printf 'Source: hydrant\n\nPackage: hydrant\nArchitecture: amd64\n' > "$SHLIBS/debian/control"
   shlib_args=(-e"$DEB_ROOT$PREFIX/hydra" -e"$DEB_ROOT$PREFIX/libhydra_torrent_bridge.so")
   for file in "$DEB_ROOT$PREFIX"/lib/*.so.*; do
     [ -L "$file" ] || shlib_args+=(-e"$file")
@@ -364,7 +387,7 @@ if want deb; then
   [ -n "$depends" ] || { cat "$WORK/shlibdeps.log" >&2; echo "dpkg-shlibdeps found no Depends" >&2; exit 1; }
   installed_size=$(du -sk --exclude=DEBIAN "$DEB_ROOT" | cut -f1)
   cat > "$DEB_ROOT/DEBIAN/control" <<CONTROL
-Package: hydra-neo
+Package: hydrant
 Version: $VERSION
 Architecture: amd64
 Maintainer: Los Broxas

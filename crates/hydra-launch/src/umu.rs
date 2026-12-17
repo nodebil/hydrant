@@ -69,12 +69,19 @@ fn after_colon(line: &str) -> Option<(&str, &str)> {
     (!message.is_empty()).then_some((head, message))
 }
 
+const UBUNTU_BLOCKED: &str =
+    "Ubuntu is blocking Windows games. Hydrant's README has a one-time fix.";
+
 /// The event in one line of umu's output, if any.
 pub fn parse_line(raw: &str) -> Option<OutputEvent> {
     let line = strip_ansi(raw);
     let line = line.trim();
     if line.is_empty() {
         return None;
+    }
+    // Ubuntu's AppArmor refusing Proton's sandbox
+    if line.contains("]: E: ") && line.ends_with("bwrap: setting up uid map: Permission denied") {
+        return Some(OutputEvent::Fatal(UBUNTU_BLOCKED.to_string()));
     }
     // A pressure-vessel error: pv-<tool>[pid]: E: message
     if let Some(rest) = line.strip_prefix("pv-")
@@ -462,7 +469,8 @@ fn exit_parts(status: std::process::ExitStatus) -> (Option<i32>, Option<String>)
 /// the launch failure, with the reason umu printed.
 #[cfg(unix)]
 pub fn launch_executable(executable: &str, options: &LaunchOptions) -> Result<u32, String> {
-    launch_executable_observed(executable, options, None).map_err(|e| e.message)
+    launch_executable_observed(executable, options, None)
+        .map_err(|e| e.failure_message.unwrap_or(e.message))
 }
 
 /// umu-run exited early, or any other failure to start it (those carry
@@ -1059,5 +1067,30 @@ fn dev_root() -> PathBuf {
             .ok()
             .and_then(|exe| exe.parent().map(Path::to_path_buf))
             .unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explains_ubuntus_sandbox_block() {
+        let failure = |line: &str| {
+            let mut monitor = OutputMonitor::default();
+            monitor.feed(&format!("{line}\n"));
+            monitor.failure_message().map(str::to_string)
+        };
+        let refused =
+            "Child process exited with code 1: bwrap: setting up uid map: Permission denied";
+        assert_eq!(
+            failure(&format!("pressure-vessel-wrap[12401]: E: {refused}")).as_deref(),
+            Some(UBUNTU_BLOCKED)
+        );
+        // only a warning when another bwrap works
+        assert_eq!(
+            failure(&format!("pressure-vessel-wrap[12401]: W: {refused}")),
+            None
+        );
     }
 }

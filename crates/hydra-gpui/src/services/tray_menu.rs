@@ -382,7 +382,7 @@ impl TrayMenu {
         }
         let action = match self.games.get(index) {
             Some(game) => Action::Game(game.executable.clone()),
-            None if index == self.games.len() => Action::Open,
+            None if index == self.games.len() => Action::Open(None),
             None => Action::Quit,
         };
         self.close(window);
