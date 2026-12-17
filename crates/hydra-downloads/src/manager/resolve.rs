@@ -17,7 +17,7 @@ use crate::errors::{DlError, DlResult, key};
 use crate::filename::{extract_download_filename, sanitize_filename};
 use crate::http;
 use crate::layout::Download;
-use crate::{connections, hosters, range_state};
+use crate::{hosters, range_state};
 
 /// How long a link the URL check resolved is reused.
 pub(crate) const PREPARED_TTL: Duration = Duration::from_millis(120_000);
@@ -360,9 +360,9 @@ impl Manager {
             Downloader::Torrent | Downloader::Epic => None,
         };
         if let Some(options) = options.as_mut() {
-            options
+            options.parallel_range_connections = options
                 .parallel_range_connections
-                .get_or_insert_with(|| connections::most_for(downloader));
+                .or_else(|| http::hydra_limit(downloader));
         }
         Ok(options)
     }

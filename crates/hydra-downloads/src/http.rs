@@ -9,6 +9,8 @@
 //! - Large files with a strong validator download as byte ranges over several
 //!   connections ([`parallel`]); the saved ranges are checkpointed every
 //!   second ([`crate::range_state`]) so a pause or crash resumes them.
+//!   Hydrant's own way of doing that ([`transfer`]) runs unless
+//!   "Use Hydrant's downloader" is off.
 
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -26,8 +28,13 @@ use crate::range_state::{self, RangeState};
 use crate::throttle::Throttle;
 
 mod parallel;
+mod plan;
+mod transfer;
 
 use parallel::ParallelRanges;
+use plan::Pace;
+pub(crate) use transfer::hydra_limit;
+pub use transfer::use_hydra_engine;
 
 const MAX_RETRY_ATTEMPTS: u32 = 10;
 const MAX_STATUS_RETRY_ATTEMPTS: u32 = 4;
@@ -46,6 +53,8 @@ const RETRYABLE_HTTP_STATUS: [u16; 6] = [408, 429, 500, 502, 503, 504];
 pub const PARALLEL_RANGE_SIZE: u64 = 8 * 1024 * 1024;
 pub const MAX_PARALLEL_RANGE_SIZE: u64 = 256 * 1024 * 1024;
 const MAX_PARALLEL_CONNECTIONS: usize = 16;
+/// Smaller files are done before a second connection helps.
+const MIN_PARALLEL_BYTES: u64 = 2 * 1024 * 1024;
 const STALE_SPEED_AFTER: Duration = Duration::from_millis(3000);
 const STRONG_LAST_MODIFIED_AGE_MS: i64 = 60_000;
 const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
@@ -82,10 +91,15 @@ pub struct Options {
     pub filename: Option<String>,
     pub headers: Vec<(String, String)>,
     pub allow_parallel_ranges: bool,
+    /// The smallest range worth a request of its own, for hosts that count
+    /// requests.
     pub parallel_range_size: Option<u64>,
     pub probe_unbounded_range: bool,
+    /// Hydra's own range downloader instead of Hydrant's ([`transfer`]).
+    pub hydra_engine: bool,
     /// The most connections at once; the download uses as many as help it.
     pub parallel_range_connections: Option<usize>,
+    /// Requests after which ranges are no longer split.
     pub max_parallel_ranges: Option<usize>,
     pub preserve_filename: bool,
     pub allow_resume: bool,
@@ -114,6 +128,7 @@ impl Options {
             allow_parallel_ranges: true,
             parallel_range_size: None,
             probe_unbounded_range: false,
+            hydra_engine: transfer::hydra_engine(),
             parallel_range_connections: None,
             max_parallel_ranges: None,
             preserve_filename: false,
@@ -276,6 +291,13 @@ fn header<'a>(response: &'a Response, name: &str) -> Option<&'a str> {
 
 /// The total size when the response is exactly the requested range.
 fn range_total(response: &Response, start: u64, end: u64) -> Option<u64> {
+    let (stop, total) = range_served(response, start, end)?;
+    (stop - 1 == end.min(total - 1)).then_some(total)
+}
+
+/// Where the 206 for `start..=end` stops (exclusive), and the file's size.
+/// Some servers send less than asked for, never more.
+fn range_served(response: &Response, start: u64, end: u64) -> Option<(u64, u64)> {
     if response.status() != StatusCode::PARTIAL_CONTENT {
         return None;
     }
@@ -299,7 +321,8 @@ fn range_total(response: &Response, start: u64, end: u64) -> Option<u64> {
     );
     let encoding = header(response, "content-encoding").map(str::to_lowercase);
     if actual_start != start
-        || actual_end != end.min(total.saturating_sub(1))
+        || actual_end < start
+        || actual_end > end.min(total.saturating_sub(1))
         || total > MAX_SAFE_INTEGER
         || total <= start
         || encoding.is_some_and(|e| !e.is_empty() && e != "identity")
@@ -311,7 +334,7 @@ fn range_total(response: &Response, start: u64, end: u64) -> Option<u64> {
     {
         return None;
     }
-    Some(total)
+    Some((actual_end + 1, total))
 }
 
 /// A strong ETag, or a Last-Modified at least a minute before Date.
@@ -330,6 +353,35 @@ fn strong_validator(response: &Response) -> Option<String> {
     let date = header(response, "date")?;
     let (m, d) = (parse_http_date(modified)?, parse_http_date(date)?);
     (d - m >= STRONG_LAST_MODIFIED_AGE_MS).then(|| modified.to_string())
+}
+
+const CANNOT_RESUME_RANGES: &str =
+    "The server cannot safely resume the saved byte ranges. Keeping the partial file.";
+
+/// Saved as the validator of a file whose server gave no strong one. Its saved
+/// bytes are compared with the server's before they are used again.
+const WEAK_TAG: &str = "weak:";
+
+fn is_weak(tag: &str) -> bool {
+    tag.starts_with(WEAK_TAG)
+}
+
+fn weak_tag(response: &Response) -> String {
+    format!("{WEAK_TAG}{}", header(response, "etag").unwrap_or(""))
+}
+
+/// What tells this response's file from another version of it.
+fn resource_tag(response: &Response) -> String {
+    strong_validator(response).unwrap_or_else(|| weak_tag(response))
+}
+
+fn same_resource(tag: &str, response: &Response) -> bool {
+    if is_weak(tag) {
+        // Last-Modified may have become a strong validator meanwhile
+        weak_tag(response) == tag
+    } else {
+        strong_validator(response).as_deref() == Some(tag)
+    }
 }
 
 fn is_html(response: &Response) -> bool {
@@ -633,6 +685,8 @@ struct Inner {
     client: Client,
     state: Mutex<State>,
     throttle: Arc<Throttle>,
+    /// How many connections the last host took, for a batch's next file.
+    pace: Mutex<Option<(String, Pace)>>,
     /// Serializes runs.
     run_lock: tokio::sync::Mutex<()>,
 }
@@ -670,6 +724,7 @@ impl HttpDownloader {
                 client,
                 state: Mutex::new(State::default()),
                 throttle: Arc::new(Throttle::default()),
+                pace: Mutex::new(None),
                 run_lock: tokio::sync::Mutex::new(()),
             }),
         }
@@ -1078,7 +1133,7 @@ impl HttpDownloader {
                         .into(),
                 );
             }
-            s.resource_validator = Some(saved.validator.clone());
+            s.resource_validator = Some(saved.validator.clone()).filter(|tag| !is_weak(tag));
             s.file_size = saved.total;
             start_byte = range_state::missing(&saved)
                 .first()
@@ -1157,7 +1212,26 @@ impl HttpDownloader {
             .get("if-range")
             .and_then(|v| v.to_str().ok())
             .map(str::to_string);
-        if use_ranges {
+        // saved ranges without a strong validator are only Hydrant's to check
+        let weak = saved.as_ref().is_some_and(|s| is_weak(&s.validator));
+        if !options.hydra_engine || weak {
+            let started = self
+                .ranges(
+                    url,
+                    request_headers,
+                    file.clone(),
+                    start_byte,
+                    save_path.clone(),
+                    used_fallback,
+                    token.clone(),
+                    &options,
+                )
+                .await?;
+            let Some(started) = started else {
+                return Ok(());
+            };
+            response = started;
+        } else if use_ranges {
             let range_size = if self.lock().parallel_ranges_disabled {
                 MAX_SAFE_INTEGER
             } else {
@@ -1844,5 +1918,7 @@ fn verify_prefix_chunk(file: &mut File, remote: &[u8], offset: u64) -> Result<()
     Ok(())
 }
 
+#[cfg(test)]
+mod hydrant_tests;
 #[cfg(test)]
 mod tests;

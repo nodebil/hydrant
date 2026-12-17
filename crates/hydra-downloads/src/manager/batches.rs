@@ -18,7 +18,6 @@ use super::resolve::{
 };
 use super::{Manager, Transfer};
 use crate::batch::{self, DownloadFile, INCOMPLETE_BATCH_PROGRESS_LIMIT, SpeedSample};
-use crate::connections;
 use crate::debrid::{
     self, all_debrid::AllDebrid, real_debrid::PreparedLink, real_debrid::RealDebrid, torbox::TorBox,
 };
@@ -241,6 +240,17 @@ fn entry_options(state: &BatchState, entry: &Entry, url: &str) -> http::Options 
         ));
         options.max_parallel_ranges = Some(TORBOX_MAX_PARALLEL_RANGES as usize);
     }
+    options.probe_unbounded_range = provider == Provider::RealDebrid;
+    options.parallel_range_connections = match provider {
+        Provider::RealDebrid => Some(real_debrid_connections(entry.chunks)),
+        Provider::AllDebrid => http::hydra_limit(Downloader::AllDebrid),
+        Provider::TorBox => http::hydra_limit(Downloader::TorBox),
+        Provider::Hoster => state
+            .hoster_download
+            .as_ref()
+            .and_then(downloader_of)
+            .and_then(http::hydra_limit),
+    };
     if provider == Provider::Hoster
         && let Some(downloader) = state.hoster_download.as_ref().and_then(downloader_of)
     {
@@ -252,17 +262,6 @@ fn entry_options(state: &BatchState, entry: &Entry, url: &str) -> http::Options 
             options.parallel_range_size = Some(size);
         }
     }
-    options.probe_unbounded_range = provider == Provider::RealDebrid;
-    options.parallel_range_connections = match provider {
-        Provider::RealDebrid => Some(real_debrid_connections(entry.chunks)),
-        Provider::AllDebrid => Some(connections::most_for(Downloader::AllDebrid)),
-        Provider::TorBox => Some(connections::most_for(Downloader::TorBox)),
-        Provider::Hoster => state
-            .hoster_download
-            .as_ref()
-            .and_then(downloader_of)
-            .map(connections::most_for),
-    };
     options.preserve_filename = true;
     // New hoster parts record their source before writing; legacy partials
     // stay unidentified.
@@ -353,7 +352,8 @@ impl Manager {
             core.preparing = false;
         }
         log_url(&options.url);
-        let options = options.to_http(text(download, "uri").map(str::to_string));
+        let mut options = options.to_http(text(download, "uri").map(str::to_string));
+        options.refresh_url = Some(self.refresh_single_link(download));
         let (this, id) = (self.clone(), id.to_string());
         tokio::spawn(async move {
             if let Err(error) = http.start(options).await {

@@ -15,7 +15,6 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::batch::{self, DownloadFile, INCOMPLETE_BATCH_PROGRESS_LIMIT, SpeedSample};
-use crate::connections;
 use crate::errors::{DlError, DlResult};
 use crate::http::{self, HttpDownloader, PARALLEL_RANGE_SIZE, Phase, ResumeCapability};
 use crate::range_state::{self, IdentityState};
@@ -217,11 +216,11 @@ impl TorBoxBatch {
                 .map_err(DlError::msg)?
                 .is_some();
         options.allow_parallel_ranges = true;
-        options.parallel_range_connections = Some(if size > PARALLEL_RANGE_SIZE {
-            connections::most_for(Downloader::TorBox)
+        options.parallel_range_connections = if size > PARALLEL_RANGE_SIZE {
+            http::hydra_limit(Downloader::TorBox)
         } else {
-            1
-        });
+            Some(1)
+        };
         let runtime = tokio::runtime::Handle::current();
         let (resolve, token) = (self.inner.resolve_link.clone(), self.inner.token.clone());
         options.refresh_url = Some(Arc::new(move || {

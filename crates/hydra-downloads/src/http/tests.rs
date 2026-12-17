@@ -189,6 +189,7 @@ fn folder(name: &str) -> PathBuf {
 fn options(server: &Server, folder: &Path, connections: usize) -> Options {
     let mut options = Options::new(&server.url, folder, Some("file.bin".into()));
     options.parallel_range_connections = Some(connections);
+    options.hydra_engine = true;
     options
 }
 
