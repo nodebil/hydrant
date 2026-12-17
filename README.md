@@ -16,24 +16,15 @@
 
 Hydrant is an unofficial fork of the Hydra game launcher. You get all of Hydra 5, more ways to find a game, and a say in how the launcher looks and behaves. When Hydra gets a new version, Hydrant merges it, and new things of its own keep coming in between.
 
-<table>
-<tr>
-<td width="50%"><img src="docs/hydrant-sources.png" alt="Hydrant sources in a game's download options, with an example result"/></td>
-<td width="50%">
-<h3>It goes and looks</h3>
-Hydra shows you what's in the download lists you added. Open Hydrant sources on any game instead, and each one searches its own site right then. No lists to find, add or keep up to date.
-</td>
-</tr>
-<tr>
-<td width="50%">
-<h3>Change what you don't like</h3>
-Hydrant has its own page in the settings. Pick your keyboard shortcuts, hide the parts of Hydra you never use, or switch a change off to get the original back. More gets added over time.
-</td>
-<td width="50%"><img src="docs/hydrant-settings.png" alt="The Hydrant page in the settings"/></td>
-</tr>
-</table>
+## What it adds
 
-**Also in here:** Steam reviews and live player counts on game pages, more file hosts, games split into several parts, and no usage analytics.
+- **Live sources** ([how it looks](docs/hydrant-sources.png)). Open Hydrant sources on a game and each one searches its own site right then. No lists to find, add or keep up to date. Every source comes from FMHY, has its own file in [the code](crates/hydrant/src) for anyone to check, and can be turned on or off.
+- **Steam on game pages.** Reviews, live player counts and a link to the store.
+- **Make it yours.** Pick your own keyboard shortcuts and hide the parts of Hydra you never use.
+- **More downloads work.** More file hosts, and games that come in several parts.
+- **No usage analytics.**
+
+Hydrant has its own page in the settings, where you can switch a change off to get the original back.
 
 ## Get it
 
