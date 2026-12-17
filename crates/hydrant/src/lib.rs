@@ -16,6 +16,7 @@ pub const DATA_FOLDER: &str = "hydrant";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tweak {
+    FastDownloads,
     SteamInfo,
     HideLeaderboards,
     HideRankingCard,
@@ -23,7 +24,8 @@ pub enum Tweak {
 }
 
 impl Tweak {
-    pub const ALL: [Tweak; 4] = [
+    pub const ALL: [Tweak; 5] = [
+        Tweak::FastDownloads,
         Tweak::SteamInfo,
         Tweak::HideLeaderboards,
         Tweak::HideRankingCard,
@@ -32,6 +34,7 @@ impl Tweak {
 
     pub fn key(self) -> &'static str {
         match self {
+            Tweak::FastDownloads => "hydrantFastDownloads",
             Tweak::SteamInfo => "hydrantSteamInfo",
             Tweak::HideLeaderboards => "hydrantHideLeaderboards",
             Tweak::HideRankingCard => "hydrantHideRankingCard",
@@ -41,6 +44,7 @@ impl Tweak {
 
     pub fn label(self) -> &'static str {
         match self {
+            Tweak::FastDownloads => "hydrant.fast_downloads",
             Tweak::SteamInfo => "hydrant.steam_info",
             Tweak::HideLeaderboards => "hydrant.hide_leaderboards",
             Tweak::HideRankingCard => "hydrant.hide_ranking_card",

@@ -213,11 +213,7 @@ impl TorBoxBatch {
                 .map_err(DlError::msg)?
                 .is_some();
         options.allow_parallel_ranges = true;
-        options.parallel_range_connections = Some(if size > PARALLEL_RANGE_SIZE {
-            PARALLEL_RANGE_COUNT
-        } else {
-            1
-        });
+        options.parallel_range_connections = (size <= PARALLEL_RANGE_SIZE).then_some(1);
         let runtime = tokio::runtime::Handle::current();
         let (resolve, token) = (self.inner.resolve_link.clone(), self.inner.token.clone());
         options.refresh_url = Some(Arc::new(move || {

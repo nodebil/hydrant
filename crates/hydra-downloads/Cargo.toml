@@ -38,5 +38,9 @@ ua_generator = { version = "0.5.91", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 # FILE_BASIC_INFO.ChangeTime: the change time that completion receipts
-# keep.
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+# keep. IO and Ioctl: sparse files while a download is written.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl"] }
+
+# The TLS provider the app installs, for the downloader tests.
+[dev-dependencies]
+rustls.workspace = true

@@ -3819,6 +3819,7 @@ dependencies = [
  "regex",
  "reqwest",
  "rquickjs",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",

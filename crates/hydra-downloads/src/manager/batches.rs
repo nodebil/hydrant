@@ -306,7 +306,8 @@ impl Manager {
             core.preparing = false;
         }
         log_url(&options.url);
-        let options = options.to_http(text(download, "uri").map(str::to_string));
+        let mut options = options.to_http(text(download, "uri").map(str::to_string));
+        options.refresh_url = Some(self.refresh_single_link(download));
         let (this, id) = (self.clone(), id.to_string());
         tokio::spawn(async move {
             if let Err(error) = http.start(options).await {
@@ -808,7 +809,7 @@ impl Manager {
 
     // ---- running a batch
 
-    fn is_current_batch(
+    pub(crate) fn is_current_batch(
         &self,
         batch: &Batch,
         downloader: &HttpDownloader,
@@ -823,6 +824,7 @@ impl Manager {
     }
 
     async fn run_batch(self: Arc<Self>) {
+        let mut prefetch: Option<tokio::task::JoinHandle<()>> = None;
         loop {
             let (batch, downloader) = {
                 let core = self.core();
@@ -841,7 +843,15 @@ impl Manager {
                 }
                 state.current_index
             };
+            // the link it prepares is this part's
+            if let Some(prefetch) = prefetch.take() {
+                let _ = prefetch.await;
+            }
+            prefetch = self.prefetch_next_link(&batch, &downloader, index);
             if !self.run_batch_entry(&batch, &downloader, index).await {
+                if let Some(prefetch) = prefetch {
+                    prefetch.abort();
+                }
                 return;
             }
         }
@@ -972,7 +982,7 @@ impl Manager {
         }
     }
 
-    async fn resolve_batch_entry_url(
+    pub(crate) async fn resolve_batch_entry_url(
         &self,
         batch: &Batch,
         index: usize,

@@ -50,6 +50,9 @@ impl SettingsPage {
             checkbox(tweak.key(), on, tr(tweak.label()), false)
                 .on_click(cx.listener(move |page, _, _, cx| {
                     page.set_pref(tweak.key(), json!(!on), cx);
+                    if tweak == Tweak::FastDownloads {
+                        hydra_downloads::http::use_hydra_engine(on);
+                    }
                 }))
                 .map(group_checkbox)
         });

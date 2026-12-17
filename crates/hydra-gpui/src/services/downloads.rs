@@ -61,6 +61,7 @@ pub fn init(cx: &mut App) {
     // job's events, before any download finishes
     super::ps4_pkg::init();
     let core = app::core();
+    hydra_downloads::http::use_hydra_engine(!super::prefs::tweak_on(hydrant::Tweak::FastDownloads));
     let manager = Manager::new(
         core.db.clone(),
         Some(core.api.clone()),
