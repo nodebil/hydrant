@@ -707,7 +707,7 @@ impl HttpDownloader {
                     s.bytes_downloaded
                 };
                 let host = response.url().host_str().unwrap_or_default().to_string();
-                let (min_split, connections) = tuning(options);
+                let (min_split, connections, max_requests) = tuning(options, total);
                 let pace = self.pace_for(&host, connections, disabled);
                 log::info!(
                     "[JsHttpDownloader] Downloading {total} bytes over {} connections",
@@ -722,7 +722,7 @@ impl HttpDownloader {
                         state,
                         pace,
                         min_split,
-                        max_requests: options.max_parallel_ranges.unwrap_or(usize::MAX),
+                        max_requests,
                         token,
                         throttle: options
                             .throttle
@@ -885,21 +885,24 @@ impl HttpDownloader {
     }
 }
 
-/// The smallest range worth a request, and the connections a host allows,
-/// from the options Hydra makes for it. Hydra gives a host that counts
-/// requests ranges far bigger than its usual ones; here it gets a few
-/// connections that split no range under a sixteenth of that.
-pub(super) fn tuning(options: &Options) -> (Option<u64>, Option<usize>) {
+/// The smallest range worth a request, the connections a host allows and the
+/// requests a file may take, from the options Hydra makes for the host.
+/// Hydra gives a host that counts requests (VikingFile, GoFile) ranges far
+/// bigger than its usual ones; such a file gets no more requests than Hydra
+/// would make for it, or a few, over as many connections as the host takes.
+pub(super) fn tuning(options: &Options, total: u64) -> (Option<u64>, Option<usize>, usize) {
+    const FEWEST_REQUESTS: u64 = 8;
     match options.parallel_range_size {
         Some(size) if size > PARALLEL_RANGE_SIZE && options.max_parallel_ranges.is_none() => (
             Some(size / 16),
-            Some(
-                options
-                    .parallel_range_connections
-                    .unwrap_or(PARALLEL_RANGE_COUNT),
-            ),
+            options.parallel_range_connections,
+            total.div_ceil(size).max(FEWEST_REQUESTS) as usize,
         ),
-        size => (size, options.parallel_range_connections),
+        size => (
+            size,
+            options.parallel_range_connections,
+            options.max_parallel_ranges.unwrap_or(usize::MAX),
+        ),
     }
 }
 

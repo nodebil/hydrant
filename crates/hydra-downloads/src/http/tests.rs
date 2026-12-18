@@ -585,13 +585,22 @@ async fn the_switch_brings_back_hydras_own_ranges() {
 }
 
 #[test]
-fn hosts_that_count_requests_get_few_connections_and_long_ranges() {
+fn hosts_that_count_requests_get_no_more_requests_than_hydra_makes() {
+    use super::transfer::tuning;
     let mut options = Options::new("http://h/f", Path::new("."), None);
+    // VikingFile: 1 GiB ranges, so 30 requests for 30 GiB, 8 at least
     options.parallel_range_size = Some(1024 * MIB);
-    assert_eq!(super::transfer::tuning(&options), (Some(64 * MIB), Some(4)));
+    assert_eq!(
+        tuning(&options, 30 * 1024 * MIB),
+        (Some(64 * MIB), None, 30)
+    );
+    assert_eq!(tuning(&options, 500 * MIB), (Some(64 * MIB), None, 8));
     // TorBox's request budget is a limit on requests, kept as it is
     options.max_parallel_ranges = Some(256);
-    assert_eq!(super::transfer::tuning(&options), (Some(1024 * MIB), None));
+    assert_eq!(
+        tuning(&options, 30 * 1024 * MIB),
+        (Some(1024 * MIB), None, 256)
+    );
     let plain = Options::new("http://h/f", Path::new("."), None);
-    assert_eq!(super::transfer::tuning(&plain), (None, None));
+    assert_eq!(tuning(&plain, MIB), (None, None, usize::MAX));
 }
