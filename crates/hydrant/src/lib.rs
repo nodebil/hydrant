@@ -52,6 +52,14 @@ impl Tweak {
         }
     }
 
+    /// A line under the label that says more, for the tweaks that need one.
+    pub fn hint(self) -> Option<&'static str> {
+        match self {
+            Tweak::FastDownloads => Some("hydrant.fast_downloads_hint"),
+            _ => None,
+        }
+    }
+
     pub fn is_on(self, preferences: &Map<String, Value>) -> bool {
         preferences
             .get(self.key())
@@ -81,8 +89,12 @@ mod tests {
         let locale: Value =
             serde_json::from_str(include_str!("../../../assets/locales/en/translation.json"))
                 .unwrap();
-        for tweak in Tweak::ALL {
-            let pointer = format!("/{}", tweak.label().replace('.', "/"));
+        for key in Tweak::ALL
+            .iter()
+            .flat_map(|tweak| [Some(tweak.label()), tweak.hint()])
+            .flatten()
+        {
+            let pointer = format!("/{}", key.replace('.', "/"));
             assert!(locale.pointer(&pointer).is_some(), "{pointer}");
         }
     }
