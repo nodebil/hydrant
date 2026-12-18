@@ -14,6 +14,50 @@ fn keybind_error(error: keybinds::Invalid) -> SharedString {
     }
 }
 
+/// A switch with a line under its label, drawn as Hydra's own settings draw
+/// theirs (`SettingsPage::hinted`).
+fn hinted_switch(
+    key: &'static str,
+    on: bool,
+    label: SharedString,
+    hint: SharedString,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(SharedString::from(format!("hinted-{key}")))
+        .flex()
+        .items_start()
+        .gap(px(8.))
+        .map(group_checkbox)
+        .cursor_pointer()
+        .child(checkbox(
+            SharedString::from(format!("hinted-box-{key}")),
+            on,
+            "",
+            false,
+        ))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(px(2.))
+                .child(
+                    div()
+                        .min_h(px(21.))
+                        .text_color(hex(theme::BODY))
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .min_h(px(19.))
+                        .text_size(px(theme::SMALL_SIZE))
+                        .text_color(theme::with_alpha(hex(theme::BODY), 0.6))
+                        .child(hint),
+                ),
+        )
+}
+
 pub(super) struct KeybindState {
     pub(super) focus: gpui::FocusHandle,
     pub(super) recording: Option<keybinds::Action>,
@@ -47,14 +91,21 @@ impl SettingsPage {
         let preferences = prefs::get();
         let switches = Tweak::ALL.map(|tweak| {
             let on = tweak.is_on(&preferences);
-            checkbox(tweak.key(), on, tr(tweak.label()), false)
-                .on_click(cx.listener(move |page, _, _, cx| {
-                    page.set_pref(tweak.key(), json!(!on), cx);
-                    if tweak == Tweak::FastDownloads {
-                        hydra_downloads::http::use_hydra_engine(on);
-                    }
-                }))
-                .map(group_checkbox)
+            let toggle = cx.listener(move |page: &mut SettingsPage, _, _, cx| {
+                page.set_pref(tweak.key(), json!(!on), cx);
+                if tweak == Tweak::FastDownloads {
+                    hydra_downloads::http::use_hydra_engine(on);
+                }
+            });
+            match tweak.hint() {
+                Some(hint) => hinted_switch(tweak.key(), on, tr(tweak.label()), tr(hint))
+                    .on_click(toggle)
+                    .into_any_element(),
+                None => checkbox(tweak.key(), on, tr(tweak.label()), false)
+                    .on_click(toggle)
+                    .map(group_checkbox)
+                    .into_any_element(),
+            }
         });
         let sources: Vec<_> = sources::all()
             .iter()
