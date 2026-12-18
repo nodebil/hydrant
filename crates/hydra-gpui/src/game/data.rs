@@ -164,20 +164,22 @@ pub fn load_assets(
             .filter(|s| !s.is_empty())
             .map(str::to_string)
     };
+    let to_assets = |v: Value| steam::Assets {
+        hero: field(&v, "libraryHeroImageUrl"),
+        logo: field(&v, "logoImageUrl"),
+        cover: field(&v, "coverImageUrl"),
+        library: field(&v, "libraryImageUrl"),
+        icon: field(&v, "iconUrl"),
+    };
+    let usable = |a: &steam::Assets| a.hero.is_some() || a.logo.is_some();
+    // stored, as a download copies the library record's art from them
     let assets = stored
-        .map(|v| steam::Assets {
-            hero: field(&v, "libraryHeroImageUrl"),
-            logo: field(&v, "logoImageUrl"),
-            cover: field(&v, "coverImageUrl"),
-            library: field(&v, "libraryImageUrl"),
-            icon: field(&v, "iconUrl"),
-        })
-        .filter(|a| a.hero.is_some() || a.logo.is_some())
+        .map(to_assets)
+        .filter(usable)
         .or_else(|| {
-            let api = hydra_core::config::api_url();
-            (!api.is_empty())
-                .then(|| steam::hydra_assets(&hydra_store::http_client(), &api, shop, object_id))
-                .flatten()
+            crate::services::game_assets::get_game_assets(db, api, shop, object_id, false)
+                .map(|v| to_assets(Value::Object(v)))
+                .filter(usable)
         })
         .unwrap_or_else(|| steam::steam_cdn_assets(app_id));
     with_artwork_selection(db, shop, object_id, assets)
