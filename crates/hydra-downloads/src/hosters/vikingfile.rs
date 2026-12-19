@@ -12,7 +12,7 @@ use tokio::time::Instant;
 use super::fuckingfast::{self, Browser};
 use crate::errors::{DlError, DlResult, key};
 
-const DOMAINS: [&str; 2] = ["vikingfile.com", "vik1ngfile.site"];
+const DOMAINS: [&str; 3] = ["vikingfile.com", "vik1ngfile.site", "vik1ngf1le.online"];
 const PAGE_TIMEOUT: Duration = Duration::from_secs(45);
 const PAGE_POLL_INTERVAL: Duration = Duration::from_millis(200);
 
@@ -229,6 +229,7 @@ mod tests {
     fn accepts_only_https_vikingfile_hosts() {
         assert!(is_host(PAGE_URL));
         assert!(is_host("https://vik1ngfile.site/f/redacted123"));
+        assert!(is_host("https://vik1ngf1le.online/f/redacted123"));
         assert!(!is_host("https://vikingfile.com.evil.test/f/redacted123"));
         assert!(!is_host("http://vikingfile.com/f/redacted123"));
         assert!(!is_host("https://example.com/f/redacted123"));
