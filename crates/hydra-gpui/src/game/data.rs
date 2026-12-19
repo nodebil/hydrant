@@ -166,6 +166,7 @@ pub fn load_assets(
     };
     let to_assets = |v: Value| steam::Assets {
         hero: field(&v, "libraryHeroImageUrl"),
+        hero_position_y: None,
         logo: field(&v, "logoImageUrl"),
         cover: field(&v, "coverImageUrl"),
         library: field(&v, "libraryImageUrl"),
