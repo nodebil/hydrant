@@ -27,7 +27,7 @@ static PART_FILE: LazyLock<Regex> = LazyLock::new(|| {
 
 const HOSTS: [&[&str]; 7] = [
     &["gofile.io"],
-    &["vikingfile.com", "vik1ngfile.site"],
+    &["vikingfile.com", "vik1ngfile.site", "vik1ngf1le.online"],
     &[
         "fileditchfiles.st",
         "itsfileditchfiles.st",

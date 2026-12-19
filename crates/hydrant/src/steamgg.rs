@@ -28,7 +28,7 @@ const HOSTS: [&[&str]; 8] = [
     &["datanodes.to"],
     &["akirabox.to", "akirabox.com"],
     &["pixeldrain.com"],
-    &["vikingfile.com", "vik1ngfile.site"],
+    &["vikingfile.com", "vik1ngfile.site", "vik1ngf1le.online"],
     &["rootz.so"],
     &["filekeeper.net"],
     &["buzzheavier.com", "bzzhr.to", "bzzhr.co"],

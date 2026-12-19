@@ -219,7 +219,8 @@ export const getDownloadersForUri = (uri: string) => {
   }
   if (
     uri.startsWith("https://vikingfile.com") ||
-    uri.startsWith("https://vik1ngfile.site")
+    uri.startsWith("https://vik1ngfile.site") ||
+    uri.startsWith("https://vik1ngf1le.online")
   ) {
     return [Downloader.VikingFile];
   }

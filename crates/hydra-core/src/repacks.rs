@@ -110,7 +110,10 @@ pub fn downloaders_for_uri(uri: &str) -> Vec<Downloader> {
     if uri.starts_with("https://fuckingfast.co") || uri.starts_with("https://fuckingfast.net") {
         return vec![FuckingFast];
     }
-    if uri.starts_with("https://vikingfile.com") || uri.starts_with("https://vik1ngfile.site") {
+    if uri.starts_with("https://vikingfile.com")
+        || uri.starts_with("https://vik1ngfile.site")
+        || uri.starts_with("https://vik1ngf1le.online")
+    {
         return vec![VikingFile];
     }
     if uri.starts_with("https://www.rootz.so") {
