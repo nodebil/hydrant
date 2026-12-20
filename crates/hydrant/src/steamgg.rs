@@ -90,6 +90,7 @@ impl Source for SteamGG {
                 size: None,
                 uploaded: info.updated,
                 build: hit.build,
+                ..Entry::default()
             });
         }
         if entries.is_empty()

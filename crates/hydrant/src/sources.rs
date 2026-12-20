@@ -41,6 +41,86 @@ pub struct Game {
     pub title: String,
 }
 
+/// One file in a hoster's selectable file list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HosterFile {
+    pub url: String,
+    pub name: String,
+    /// Optional files start unselected; the rest are always downloaded.
+    pub optional: bool,
+    /// In bytes, when the source knows it.
+    pub size: Option<u64>,
+}
+
+/// The selectable files of one hoster link (\`uri\` is its base link).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HosterFiles {
+    pub uri: String,
+    pub files: Vec<HosterFile>,
+}
+
+/// The option's `hosterFiles`, as [`option`] writes them (empty when absent
+/// or malformed).
+pub fn hoster_files(option: &Map<String, Value>) -> Vec<HosterFiles> {
+    let Some(entries) = option.get("hosterFiles").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let text = |value: &Value, key: &str| {
+        value
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_string)
+    };
+    entries
+        .iter()
+        .filter_map(|entry| {
+            let uri = text(entry, "uri")?;
+            let files: Vec<HosterFile> = entry
+                .get("files")
+                .and_then(Value::as_array)?
+                .iter()
+                .filter_map(|file| {
+                    let url = text(file, "url")?;
+                    Some(HosterFile {
+                        name: text(file, "name").unwrap_or_else(|| url.clone()),
+                        url,
+                        optional: file.get("optional").and_then(Value::as_bool) == Some(true),
+                        size: file.get("size").and_then(Value::as_u64),
+                    })
+                })
+                .collect();
+            (!files.is_empty()).then_some(HosterFiles { uri, files })
+        })
+        .collect()
+}
+
+/// The required (non-optional) files' indices.
+pub fn required_files(files: &[HosterFile]) -> Vec<i64> {
+    files
+        .iter()
+        .enumerate()
+        .filter(|(_, file)| !file.optional)
+        .map(|(index, _)| index as i64)
+        .collect()
+}
+
+/// The selected files' URLs in file order, the required ones always among
+/// them (`None`: only those).
+pub fn selected_urls(files: &[HosterFile], selected: Option<&[i64]>) -> Vec<String> {
+    let mut indices = selected.map(<[i64]>::to_vec).unwrap_or_default();
+    indices.extend(required_files(files));
+    indices.sort_unstable();
+    indices.dedup();
+    indices
+        .into_iter()
+        .filter_map(|index| usize::try_from(index).ok())
+        .filter_map(|index| files.get(index))
+        .map(|file| file.url.clone())
+        .collect()
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Entry {
     pub title: String,
@@ -51,6 +131,8 @@ pub struct Entry {
     pub uploaded: Option<String>,
     /// "25827938"
     pub build: Option<String>,
+    /// Per-hoster file lists the download settings modal can show.
+    pub hoster_files: Vec<HosterFiles>,
 }
 
 pub type Get = dyn Fn(&str) -> Result<String, String> + Send + Sync;
@@ -259,7 +341,7 @@ fn option(source: &str, entry: Entry) -> Option<Value> {
     }
     let title = entry.title.trim();
     (!title.is_empty() && !(links.is_empty() && groups.is_empty())).then(|| {
-        json!({
+        let mut value = json!({
             "title": title,
             "uris": links,
             "uriGroups": groups,
@@ -268,7 +350,27 @@ fn option(source: &str, entry: Entry) -> Option<Value> {
             "uploadDate": entry.uploaded,
             "build": entry.build,
             "downloadSourceName": source,
-        })
+        });
+        let hoster_files: Vec<Value> = entry
+            .hoster_files
+            .iter()
+            .filter(|hoster| !hoster.uri.trim().is_empty() && !hoster.files.is_empty())
+            .map(|hoster| {
+                json!({
+                    "uri": hoster.uri,
+                    "files": hoster.files.iter().map(|file| json!({
+                        "url": file.url,
+                        "name": file.name,
+                        "optional": file.optional,
+                        "size": file.size,
+                    })).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        if !hoster_files.is_empty() {
+            value["hosterFiles"] = Value::Array(hoster_files);
+        }
+        value
     })
 }
 
@@ -289,6 +391,7 @@ impl Source for Example {
             size: Some("59 MB".into()),
             uploaded: Some("2008-05-20T00:00:00.000Z".into()),
             build: None,
+            ..Entry::default()
         }])
     }
 }
@@ -387,6 +490,57 @@ mod tests {
         assert_eq!(kept["title"], "Game");
         assert_eq!(kept["uris"], json!(["magnet:?a", "magnet:?b"]));
         assert_eq!(kept["uriGroups"], json!([]));
+    }
+
+    #[test]
+    fn hoster_file_lists_read_back_as_written() {
+        let mut written = entry(
+            "Game",
+            &[&["https://datanodes.to/a/part01.rar"], &["magnet:?a"]],
+        );
+        written.hoster_files.push(HosterFiles {
+            uri: "https://datanodes.to/a/part01.rar".into(),
+            files: vec![
+                HosterFile {
+                    url: "https://datanodes.to/a/part01.rar".into(),
+                    name: "part01.rar".into(),
+                    optional: false,
+                    size: None,
+                },
+                HosterFile {
+                    url: "https://datanodes.to/c/fg-optional-bonus.bin".into(),
+                    name: "fg-optional-bonus.bin".into(),
+                    optional: true,
+                    size: Some(2048),
+                },
+            ],
+        });
+        let value = option("s", written).unwrap();
+        let read = hoster_files(value.as_object().unwrap());
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0].uri, "https://datanodes.to/a/part01.rar");
+        assert_eq!(read[0].files[1].name, "fg-optional-bonus.bin");
+        assert!(read[0].files[1].optional);
+        assert_eq!(read[0].files[1].size, Some(2048));
+        assert_eq!(read[0].files[0].size, None);
+        // a required file can't be left out, an optional one can be added
+        assert_eq!(
+            selected_urls(&read[0].files, Some(&[])),
+            vec!["https://datanodes.to/a/part01.rar".to_string()]
+        );
+        assert_eq!(
+            selected_urls(&read[0].files, Some(&[1, 1, 7, -1])),
+            vec![
+                "https://datanodes.to/a/part01.rar".to_string(),
+                "https://datanodes.to/c/fg-optional-bonus.bin".to_string(),
+            ]
+        );
+        assert!(
+            option("s", entry("Game", &[&["magnet:?a"]]))
+                .unwrap()
+                .get("hosterFiles")
+                .is_none()
+        );
     }
 
     #[test]

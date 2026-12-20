@@ -15,6 +15,8 @@ use gpui_elements::editable_text::{EditableTextState, TextChanged};
 use hydra_core::repacks::{self, Downloader};
 use hydra_downloads::manager::TorrentFiles;
 
+mod hoster_files;
+
 use super::GamePage;
 use super::torrent_tree::{File, Row, Sort, Tree, rows};
 use crate::app::{tr, tr_with};
@@ -56,6 +58,10 @@ pub struct TorrentStep {
     files_wheel: crate::components::smooth_wheel::SmoothWheel,
     /// Plain torrents' manifests by key, oldest first (kept across resets).
     cache: Vec<(String, TorrentFiles)>,
+    /// The hoster whose local file list is shown (None: a magnet's files).
+    pub hoster: Option<Downloader>,
+    /// The hoster's files that can't be unticked.
+    required: HashSet<i64>,
     _search_sub: gpui::Subscription,
 }
 
@@ -91,6 +97,8 @@ impl TorrentStep {
             files_scroll: gpui::UniformListScrollHandle::new(),
             files_wheel: Default::default(),
             cache: Vec::new(),
+            hoster: None,
+            required: HashSet::new(),
             _search_sub: sub,
         }
     }
@@ -124,6 +132,8 @@ impl GamePage {
         if let Some(t) = self.download.torrent.as_mut() {
             t.request += 1;
             t.key.clear();
+            t.hoster = None;
+            t.required.clear();
             t.files.clear();
             t.tree = Tree::default();
             t.selected.clear();
@@ -156,6 +166,8 @@ impl GamePage {
         let t = self.download.torrent.as_mut().expect("torrent step");
         t.request += 1;
         t.key = format!("{}:{magnet}", downloader as i64);
+        t.hoster = None;
+        t.required.clear();
         let request = t.request;
         let key = t.key.clone();
         let cached = (downloader == Downloader::Torrent)
@@ -258,6 +270,7 @@ impl GamePage {
     }
 
     pub(crate) fn close_torrent_step(&mut self, cx: &mut Context<Self>) {
+        self.sync_hoster_selection();
         if let Some(anim) = self.download.torrent.as_mut().and_then(|t| t.anim.as_mut()) {
             anim.close();
         }
@@ -295,7 +308,12 @@ impl GamePage {
             t.anim = None;
         }
         t.anim.as_ref()?;
+        let hoster = t.hoster.is_some();
+        t.selected.extend(t.required.iter().copied());
         t.shown = rows(&t.tree, &t.selected, &t.expanded, &t.search_text, t.sort);
+        t.shown.sort_by_key(
+            |row| matches!(row, Row::File { index, .. } if t.required.contains(index)),
+        );
         let count = t.shown.len();
         let selected_size: u64 = t
             .files
@@ -303,6 +321,11 @@ impl GamePage {
             .filter(|f| t.selected.contains(&f.index))
             .map(|f| f.length)
             .sum();
+        let total_known = !hoster
+            || t.files
+                .iter()
+                .filter(|f| t.selected.contains(&f.index))
+                .all(|f| f.length > 0);
         let has_files = !t.files.is_empty();
         let all_selected = has_files && t.selected.len() == t.files.len();
         let summary = format!(
@@ -438,7 +461,8 @@ impl GamePage {
                                     return Vec::new();
                                 };
                                 let now = Instant::now();
-                                let items: Vec<(usize, Row, Option<f32>)> = range
+                                let sizes_known = t.hoster.is_none();
+                                let items: Vec<(usize, Row, Option<f32>, bool)> = range
                                     .filter_map(|i| {
                                         let row = t.shown.get(i).cloned()?;
                                         let chevron = match &row {
@@ -447,12 +471,18 @@ impl GamePage {
                                             }
                                             Row::File { .. } => None,
                                         };
-                                        Some((i, row, chevron))
+                                        let locked = matches!(
+                                            &row,
+                                            Row::File { index, .. } if t.required.contains(index)
+                                        );
+                                        Some((i, row, chevron, locked))
                                     })
                                     .collect();
                                 items
                                     .into_iter()
-                                    .map(|(i, row, chevron)| tree_row(i, row, chevron, cx))
+                                    .map(|(i, row, chevron, locked)| {
+                                        tree_row(i, row, chevron, sizes_known, locked, cx)
+                                    })
                                     .collect::<Vec<_>>()
                             },
                         ),
@@ -549,15 +579,18 @@ impl GamePage {
                                     .text_color(hex(theme::BODY))
                                     .child(tr("game_details.select_all_files")),
                             )
-                            .child(
-                                div()
-                                    .w(px(120.))
-                                    .flex()
-                                    .justify_end()
-                                    .text_size(px(theme::SMALL_SIZE))
-                                    .text_color(hex(theme::SUBTLE))
-                                    .child(format_bytes(selected_size as f64)),
-                            ),
+                            .when(total_known, |d| {
+                                d.child(
+                                    div()
+                                        .w(px(120.))
+                                        .flex()
+                                        .justify_end()
+                                        .text_size(px(theme::SMALL_SIZE))
+                                        .text_color(hex(theme::SUBTLE))
+                                        .child(format_bytes(selected_size as f64)),
+                                )
+                            })
+                            .when(!total_known, |d| d.child(div().w(px(120.)))),
                     ),
             )
             .child(list)
@@ -582,12 +615,20 @@ impl GamePage {
                         download_button("torrent-download", starting, active, now)
                             .disabled(!can_download)
                             .on_click(cx.listener(|page: &mut GamePage, _, _, cx| {
-                                let Some((indices, size)) = torrent(page).map(|t| t.selection())
-                                else {
-                                    return;
-                                };
+                                let is_hoster =
+                                    torrent(page).map(|t| t.hoster.is_some()).unwrap_or(false);
                                 let from = page.download.torrent_button.get();
-                                page.start_download_with(Some(indices), Some(size), from, cx);
+                                if is_hoster {
+                                    page.sync_hoster_selection();
+                                    page.start_download_with(None, None, from, cx);
+                                } else {
+                                    let Some((indices, size)) =
+                                        torrent(page).map(|t| t.selection())
+                                    else {
+                                        return;
+                                    };
+                                    page.start_download_with(Some(indices), Some(size), from, cx);
+                                }
                             }))
                             .min_w(px(180.)),
                         &self.download.torrent_button,
@@ -599,7 +640,11 @@ impl GamePage {
         Some(modal_frame(
             "torrent-step",
             ModalSpec {
-                title: tr("game_details.torrent_files"),
+                title: if hoster {
+                    tr("game_details.select_files_to_download")
+                } else {
+                    tr("game_details.torrent_files")
+                },
                 description: None,
                 large: true,
                 no_padding: true,
@@ -666,7 +711,14 @@ fn tree_checkbox(id: impl Into<gpui::ElementId>, checked: bool, partial: bool) -
         })
 }
 
-fn tree_row(i: usize, row: Row, chevron: Option<f32>, cx: &mut Context<GamePage>) -> AnyElement {
+fn tree_row(
+    i: usize,
+    row: Row,
+    chevron: Option<f32>,
+    sizes_known: bool,
+    locked: bool,
+    cx: &mut Context<GamePage>,
+) -> AnyElement {
     let (folder, key, depth, name, size, checked, partial, expanded) = match row {
         Row::Folder {
             id,
@@ -745,7 +797,7 @@ fn tree_row(i: usize, row: Row, chevron: Option<f32>, cx: &mut Context<GamePage>
         .border_color(white(0.08))
         .bg(if checked { white(0.07) } else { white(0.0) })
         .when(!checked, |d| d.hover(|s| s.bg(white(0.04))))
-        .cursor_pointer()
+        .when(!locked, |d| d.cursor_pointer())
         .on_click(cx.listener(move |page: &mut GamePage, _, _, cx| {
             if folder {
                 expand(page, cx);
@@ -800,7 +852,16 @@ fn tree_row(i: usize, row: Row, chevron: Option<f32>, cx: &mut Context<GamePage>
                         .when(folder, |d| d.font_weight(FontWeight::BOLD))
                         .text_color(hex(theme::BODY))
                         .child(name),
-                ),
+                )
+                .when(locked, |d| {
+                    d.child(
+                        div()
+                            .flex_none()
+                            .text_size(px(theme::SMALL_SIZE))
+                            .text_color(hex(theme::SUBTLE))
+                            .child(tr("game_details.required_file")),
+                    )
+                }),
         )
         .child(
             div()
@@ -809,7 +870,10 @@ fn tree_row(i: usize, row: Row, chevron: Option<f32>, cx: &mut Context<GamePage>
                 .justify_end()
                 .text_size(px(theme::SMALL_SIZE))
                 .text_color(hex(theme::SUBTLE))
-                .child(format_bytes(size as f64)),
+                .when(sizes_known || size > 0, |d| {
+                    d.child(format_bytes(size as f64))
+                })
+                .when(!sizes_known && size == 0, |d| d.child("—")),
         )
         .into_any_element()
 }

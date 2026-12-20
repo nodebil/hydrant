@@ -11,7 +11,7 @@ use url::Url;
 
 use crate::browser;
 use crate::html;
-use crate::sources::{Entry, Game, Source, Tools};
+use crate::sources::{Entry, Game, HosterFile, HosterFiles, Source, Tools};
 use crate::titles;
 
 const BASE_URL: &str = "https://fitgirl-repacks.site";
@@ -41,6 +41,7 @@ const HOSTERS: [&str; 3] = ["datanodes.to", "fuckingfast.co", "filekeeper.net"];
 #[derive(Debug, Default)]
 struct PostInfo {
     links: Vec<Vec<String>>,
+    hoster_files: Vec<HosterFiles>,
     size: Option<String>,
 }
 
@@ -89,6 +90,7 @@ impl Source for FitGirl {
                 size: post.info.size,
                 uploaded: post.uploaded.or_else(|| hit.uploaded.clone()),
                 build: None,
+                hoster_files: post.info.hoster_files,
             });
         }
         if entries.is_empty()
@@ -391,7 +393,7 @@ fn archive_part(filename: &str) -> Option<(String, Option<u32>)> {
 #[derive(Default)]
 struct Archive {
     key: String,
-    parts: Vec<(Option<u32>, String)>,
+    parts: Vec<(Option<u32>, String, String)>,
     seen: HashSet<String>,
 }
 
@@ -399,9 +401,11 @@ struct Archive {
 struct HostLinks {
     host: &'static str,
     archives: Vec<Archive>,
+    optionals: Vec<(String, String)>,
+    seen_optional: HashSet<String>,
 }
 
-fn base_group(host: &HostLinks) -> Option<Vec<String>> {
+fn base_group(host: &HostLinks) -> Option<Vec<(String, String)>> {
     let mut best: Option<&Archive> = None;
     for archive in &host.archives {
         let score = (
@@ -423,28 +427,34 @@ fn base_group(host: &HostLinks) -> Option<Vec<String>> {
         }
     }
     let archive = best?;
-    let has_numbers = archive.parts.iter().any(|(part, _)| part.is_some());
+    let has_numbers = archive.parts.iter().any(|(part, _, _)| part.is_some());
     if !has_numbers {
-        return (archive.parts.len() == 1).then(|| vec![archive.parts[0].1.clone()]);
+        return (archive.parts.len() == 1)
+            .then(|| vec![(archive.parts[0].1.clone(), archive.parts[0].2.clone())]);
     }
-    if archive.parts.iter().any(|(part, _)| part.is_none()) {
+    if archive.parts.iter().any(|(part, _, _)| part.is_none()) {
         return None;
     }
     let mut parts = archive.parts.clone();
-    parts.sort_by_key(|(part, _)| *part);
+    parts.sort_by_key(|(part, _, _)| *part);
     let mut seen_numbers = HashSet::new();
-    for (index, (part, _)) in parts.iter().enumerate() {
+    for (index, (part, _, _)) in parts.iter().enumerate() {
         let number = (*part)?;
         if number != (index as u32) + 1 || !seen_numbers.insert(number) {
             return None;
         }
     }
-    Some(parts.into_iter().map(|(_, url)| url).collect())
+    Some(
+        parts
+            .into_iter()
+            .map(|(_, name, url)| (name, url))
+            .collect(),
+    )
 }
 
-fn direct_groups(html: &str) -> Vec<Vec<String>> {
+fn direct_groups(html: &str) -> (Vec<Vec<String>>, Vec<HosterFiles>) {
     let Some(section) = heading_section(html, "Download Mirrors (Direct Links)") else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
     let mut hosts: Vec<HostLinks> = Vec::new();
     for href in hrefs(section) {
@@ -460,23 +470,26 @@ fn direct_groups(html: &str) -> Vec<Vec<String>> {
         let Some(filename) = link_filename(&url) else {
             continue;
         };
-        if filename.to_ascii_lowercase().starts_with("fg-") {
-            continue;
-        }
-        let Some((key, part)) = archive_part(&filename) else {
-            continue;
-        };
         let index = match hosts.iter().position(|entry| entry.host == host) {
             Some(index) => index,
             None => {
                 hosts.push(HostLinks {
                     host,
-                    archives: Vec::new(),
+                    ..HostLinks::default()
                 });
                 hosts.len() - 1
             }
         };
         let host_links = &mut hosts[index];
+        if filename.to_ascii_lowercase().starts_with("fg-") {
+            if host_links.seen_optional.insert(url.to_string()) {
+                host_links.optionals.push((filename, url.to_string()));
+            }
+            continue;
+        }
+        let Some((key, part)) = archive_part(&filename) else {
+            continue;
+        };
         let key_lower = archive_key(&key);
         let archive_index = match host_links
             .archives
@@ -494,10 +507,48 @@ fn direct_groups(html: &str) -> Vec<Vec<String>> {
         };
         let archive = &mut host_links.archives[archive_index];
         if archive.seen.insert(url.to_string()) {
-            archive.parts.push((part, url.to_string()));
+            archive.parts.push((part, filename, url.to_string()));
         }
     }
-    hosts.iter().filter_map(base_group).collect()
+    let mut links = Vec::new();
+    let mut hoster_files = Vec::new();
+    for host in &hosts {
+        let Some(base) = base_group(host) else {
+            continue;
+        };
+        let first = base[0].1.clone();
+        let mut files: Vec<HosterFile> = Vec::new();
+        let mut seen = HashSet::new();
+        for (name, url) in base {
+            if seen.insert(url.clone()) {
+                files.push(HosterFile {
+                    url,
+                    name,
+                    optional: false,
+                    size: None,
+                });
+            }
+        }
+        for (name, url) in &host.optionals {
+            if seen.insert(url.clone()) {
+                files.push(HosterFile {
+                    url: url.clone(),
+                    name: name.clone(),
+                    optional: true,
+                    size: None,
+                });
+            }
+        }
+        links.push(
+            files
+                .iter()
+                .filter(|file| !file.optional)
+                .map(|file| file.url.clone())
+                .collect(),
+        );
+        hoster_files.push(HosterFiles { uri: first, files });
+    }
+    (links, hoster_files)
 }
 
 fn valid_magnet(href: &str) -> bool {
@@ -534,12 +585,13 @@ fn repack_size(html: &str) -> Option<String> {
 }
 
 fn parse_html(html: &str) -> PostInfo {
-    let mut links = direct_groups(html);
+    let (mut links, hoster_files) = direct_groups(html);
     if let Some(magnet) = torrent_magnet(html) {
         links.push(vec![magnet]);
     }
     PostInfo {
         links,
+        hoster_files,
         size: repack_size(html),
     }
 }
@@ -605,6 +657,53 @@ mod tests {
             ]
         );
         assert_eq!(info.size.as_deref(), Some("68.8 GB"));
+        assert_eq!(info.hoster_files.len(), 3);
+        assert_eq!(
+            info.hoster_files[0].uri,
+            "https://datanodes.to/m1/RDR2_--_fitgirl-repacks.site_--_.part001.rar"
+        );
+        assert_eq!(
+            info.hoster_files[0].files,
+            vec![
+                HosterFile {
+                    url: "https://datanodes.to/m1/RDR2_--_fitgirl-repacks.site_--_.part001.rar"
+                        .into(),
+                    name: "RDR2_--_fitgirl-repacks.site_--_.part001.rar".into(),
+                    optional: false,
+                    size: None,
+                },
+                HosterFile {
+                    url: "https://datanodes.to/m2/RDR2_--_fitgirl-repacks.site_--_.part002.rar"
+                        .into(),
+                    name: "RDR2_--_fitgirl-repacks.site_--_.part002.rar".into(),
+                    optional: false,
+                    size: None,
+                },
+                HosterFile {
+                    url: "https://datanodes.to/m3/RDR2_--_fitgirl-repacks.site_--_.part003.rar"
+                        .into(),
+                    name: "RDR2_--_fitgirl-repacks.site_--_.part003.rar".into(),
+                    optional: false,
+                    size: None,
+                },
+                HosterFile {
+                    url: "https://datanodes.to/opt/fg-optional-bonus.bin".into(),
+                    name: "fg-optional-bonus.bin".into(),
+                    optional: true,
+                    size: None,
+                },
+            ]
+        );
+        assert_eq!(
+            info.hoster_files[1].files.last(),
+            Some(&HosterFile {
+                url: "https://fuckingfast.co/opt#fg-selective-english-vo.bin".into(),
+                name: "fg-selective-english-vo.bin".into(),
+                optional: true,
+                size: None,
+            })
+        );
+        assert_eq!(info.hoster_files[2].files.len(), 3);
     }
 
     #[test]
