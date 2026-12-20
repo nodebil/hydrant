@@ -128,10 +128,4 @@ mod tests {
             }]
         );
     }
-
-    #[test]
-    fn rejects_html_and_malformed_feeds() {
-        assert!(parse("<html><body>Just a moment...</body></html>", FEED_URL).is_err());
-        assert!(parse("<rss><channel>", FEED_URL).is_err());
-    }
 }

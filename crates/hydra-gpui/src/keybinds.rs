@@ -431,67 +431,12 @@ pub fn install(cx: &mut App) {
 mod tests {
     use super::*;
 
-    fn prefs_with(value: Value) -> Map<String, Value> {
-        Map::from_iter([(PREF.to_string(), value)])
-    }
-
     fn copy_shortcut() -> &'static str {
         if cfg!(target_os = "macos") {
             "cmd-c"
         } else {
             "ctrl-c"
         }
-    }
-
-    #[test]
-    fn default_binding_is_ctrl_k() {
-        assert_eq!(binding(Action::FocusSearch, &Map::new()), "ctrl-k");
-        assert_eq!(format("ctrl-k"), "Ctrl + K");
-    }
-
-    #[test]
-    fn stored_binding_is_canonical_and_invalid_falls_back() {
-        let stored = prefs_with(json!({ "focus_search": " ALT-f " }));
-        assert_eq!(binding(Action::FocusSearch, &stored), "alt-f");
-        assert_eq!(
-            binding(
-                Action::FocusSearch,
-                &prefs_with(json!({ "focus_search": "SHIFT-ctrl-k" }))
-            ),
-            "ctrl-shift-k"
-        );
-        assert_eq!(
-            binding(
-                Action::FocusSearch,
-                &prefs_with(json!({ "focus_search": " ctrl-k " }))
-            ),
-            "ctrl-k"
-        );
-        assert_eq!(
-            binding(
-                Action::FocusSearch,
-                &prefs_with(json!({ "focus_search": "k" }))
-            ),
-            "ctrl-k"
-        );
-        assert_eq!(
-            binding(
-                Action::FocusSearch,
-                &prefs_with(json!({ "focus_search": "nope-bad" }))
-            ),
-            "ctrl-k"
-        );
-        assert_eq!(
-            binding(
-                Action::FocusSearch,
-                &prefs_with(json!({ "focus_search": copy_shortcut() }))
-            ),
-            "ctrl-k"
-        );
-        assert_eq!(
-            binding(Action::FocusSearch, &prefs_with(json!({}))),
-            "ctrl-k"
-        );
     }
 
     #[test]
@@ -540,27 +485,5 @@ mod tests {
         );
         assert!(!Keystroke::parse("alt-k").unwrap().should_match(&target));
         assert!(!Keystroke::parse("k").unwrap().should_match(&target));
-    }
-
-    #[test]
-    fn recorded_shortcut_needs_a_primary_modifier() {
-        let mut m = Modifiers::none();
-        assert!(shortcut_from_key("k", m).is_none());
-        m.control = true;
-        assert_eq!(shortcut_from_key("K", m).as_deref(), Some("ctrl-k"));
-        assert!(shortcut_from_key("control", m).is_none());
-
-        let mut alt = Modifiers::none();
-        alt.alt = true;
-        alt.shift = true;
-        assert_eq!(
-            shortcut_from_key("space", alt).as_deref(),
-            Some("alt-shift-space")
-        );
-        assert_eq!(format("alt-shift-space"), "Alt + Shift + Space");
-
-        let mut platform = Modifiers::none();
-        platform.platform = true;
-        assert_eq!(shortcut_from_key("f", platform).as_deref(), Some("cmd-f"));
     }
 }

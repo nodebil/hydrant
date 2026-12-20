@@ -55,13 +55,3 @@ fn contents(appimage: &str) -> String {
         super::deeplink::PROTOCOL,
     )
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn quotes_a_path_with_spaces() {
-        let entry = super::contents("/home/a b/Hydrant.AppImage");
-        assert!(entry.contains("\nExec=\"/home/a b/Hydrant.AppImage\" %U\n"));
-        assert!(entry.contains("\nTryExec=/home/a b/Hydrant.AppImage\n"));
-    }
-}

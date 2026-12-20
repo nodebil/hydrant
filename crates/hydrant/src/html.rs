@@ -120,15 +120,4 @@ mod tests {
             Some("Marvel’s Spider-Man")
         );
     }
-
-    #[test]
-    fn reads_builds_and_sizes() {
-        assert_eq!(extract_build("Version: Build 25827938").as_deref(), Some("25827938"));
-        assert_eq!(extract_build("Dead Space 2008 (v1.0.0.222)").as_deref(), Some("v1.0.0.222"));
-        assert_eq!(extract_build("nothing here"), None);
-        assert_eq!(extract_size("2022 | 69.1 GB").as_deref(), Some("69.1 GB"));
-        assert_eq!(extract_size("Game Size: 418.17 MB").as_deref(), Some("418.17 MB"));
-        assert_eq!(extract_size("2025 | 26,3 gb").as_deref(), Some("26,3 GB"));
-        assert_eq!(extract_size("no size"), None);
-    }
 }

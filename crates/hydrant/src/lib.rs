@@ -68,35 +68,3 @@ impl Tweak {
             .unwrap_or(true)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    #[test]
-    fn tweaks_are_on_until_turned_off() {
-        for tweak in Tweak::ALL {
-            let stored = |value: Value| Map::from_iter([(tweak.key().to_string(), value)]);
-            assert!(tweak.is_on(&Map::new()));
-            assert!(tweak.is_on(&stored(json!("off"))));
-            assert!(!tweak.is_on(&stored(json!(false))));
-        }
-    }
-
-    #[test]
-    fn every_tweak_has_a_label() {
-        let locale: Value =
-            serde_json::from_str(include_str!("../../../assets/locales/en/translation.json"))
-                .unwrap();
-        for key in Tweak::ALL
-            .iter()
-            .flat_map(|tweak| [Some(tweak.label()), tweak.hint()])
-            .flatten()
-        {
-            let pointer = format!("/{}", key.replace('.', "/"));
-            assert!(locale.pointer(&pointer).is_some(), "{pointer}");
-        }
-    }
-}

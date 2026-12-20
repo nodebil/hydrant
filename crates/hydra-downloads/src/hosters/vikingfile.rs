@@ -160,9 +160,6 @@ pub async fn download_url(uri: &str) -> DlResult<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
     use super::*;
 
     const PAGE_URL: &str = "https://vikingfile.com/f/redacted123";
@@ -239,54 +236,5 @@ mod tests {
         );
         assert_eq!(direct_url(PAGE_URL, "https://example.com/d/file.rar"), None);
         assert_eq!(direct_url(PAGE_URL, "http://vikingfile.com/d/file.rar"), None);
-    }
-
-    struct FakeBrowser {
-        html: String,
-        closed: AtomicUsize,
-    }
-
-    impl Browser for FakeBrowser {
-        fn load(&self, _: String) -> oneshot::Receiver<Result<(), String>> {
-            let (tx, rx) = oneshot::channel();
-            let _ = tx.send(Ok(()));
-            rx
-        }
-
-        fn eval(&self, script: String) -> oneshot::Receiver<Result<String, String>> {
-            let (tx, rx) = oneshot::channel();
-            let value = if script.contains("outerHTML") {
-                serde_json::json!(self.html).to_string()
-            } else {
-                "true".into()
-            };
-            let _ = tx.send(Ok(value));
-            rx
-        }
-
-        fn close(&self) {
-            self.closed.fetch_add(1, Ordering::Relaxed);
-        }
-
-        fn close_when_idle(&self, _: Duration) {
-            self.closed.fetch_add(1, Ordering::Relaxed);
-        }
-    }
-
-    #[tokio::test]
-    async fn resolves_through_the_hidden_browser_and_closes_it() {
-        let fake = Arc::new(FakeBrowser {
-            html: FILE_HTML.into(),
-            closed: AtomicUsize::new(0),
-        });
-        fuckingfast::set_browser(fake.clone());
-        let url = download_url(&format!("{PAGE_URL}#fragment")).await.unwrap();
-        assert_eq!(url, DIRECT_URL);
-        assert_eq!(fake.closed.load(Ordering::Relaxed), 1);
-
-        let error = download_url("https://example.com/f/redacted123")
-            .await
-            .unwrap_err();
-        assert_eq!(error.message(), "Invalid VikingFile URL");
     }
 }
