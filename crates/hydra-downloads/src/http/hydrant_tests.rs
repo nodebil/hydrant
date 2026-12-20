@@ -43,6 +43,8 @@ struct Host {
     cap: Option<u64>,
     /// A query `sig` serves this many requests, then gets 403.
     sig_uses: Option<usize>,
+    /// Content-Range names the file's end while the body is the range asked.
+    range_header_to_file_end: bool,
 }
 
 impl Default for Host {
@@ -59,6 +61,7 @@ impl Default for Host {
             corrupt_from: None,
             cap: None,
             sig_uses: None,
+            range_header_to_file_end: false,
         }
     }
 }
@@ -189,7 +192,12 @@ async fn answer(mut stream: TcpStream, host: Host, stats: Arc<Stats>) -> std::io
             end + 1 - start
         );
         if range.is_some() {
-            answer += &format!("content-range: bytes {start}-{end}/{}\r\n", host.size);
+            let named_end = if host.range_header_to_file_end {
+                host.size - 1
+            } else {
+                end
+            };
+            answer += &format!("content-range: bytes {start}-{named_end}/{}\r\n", host.size);
         }
         if let Some(etag) = host.etag {
             answer += &format!("etag: {etag}\r\n");
@@ -510,6 +518,29 @@ async fn a_server_that_sends_less_than_asked_still_gets_there() {
     result.unwrap();
     assert_whole(&folder, 24 * MIB);
     assert!(seconds < 3.0, "{seconds}s");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_range_header_naming_the_file_end_still_gets_several_connections() {
+    let host = Host {
+        range_header_to_file_end: true,
+        ..Host::default()
+    };
+    let (server, fresh) = (serve(host.clone()).await, folder());
+    let (result, seconds) = download(&server, &fresh).await;
+    result.unwrap();
+    assert_whole(&fresh, 24 * MIB);
+    assert!(seconds < 2.5, "{seconds}s");
+    assert!(server.stats.most.load(SeqCst) >= 8);
+
+    let (server, folder) = (serve(host).await, folder());
+    let saved = pause_midway(&server, &folder).await;
+    assert!(saved > 4 * MIB && saved < 24 * MIB, "{saved} saved");
+    HttpDownloader::new()
+        .start(options(&server, &folder))
+        .await
+        .unwrap();
+    assert_whole(&folder, 24 * MIB);
 }
 
 /// Answers every request with a redirect to the file host, each with a fresh

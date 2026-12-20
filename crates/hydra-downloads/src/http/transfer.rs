@@ -518,6 +518,10 @@ impl HttpDownloader {
                     });
                 }
                 if !same_resource(&shared.tag, &response) {
+                    log::info!(
+                        "[JsHttpDownloader] Unexpected answer: {}",
+                        describe(&response)
+                    );
                     return End::Refused(Fail::RangeUnsupported(
                         "The download server stopped serving matching byte ranges".into(),
                     ));
@@ -529,6 +533,10 @@ impl HttpDownloader {
         let served_end = match range_served(&response, span.0, span.1 - 1) {
             Some((end, total)) if total == shared.total => end,
             _ => {
+                log::info!(
+                    "[JsHttpDownloader] Unexpected answer: {}",
+                    describe(&response)
+                );
                 return End::Refused(Fail::RangeUnsupported(
                     "The download server stopped serving matching byte ranges".into(),
                 ));
@@ -683,6 +691,10 @@ impl HttpDownloader {
             if let Some(saved) = saved.as_ref()
                 && (total != Some(saved.total) || !same_resource(&saved.validator, &response))
             {
+                log::info!(
+                    "[JsHttpDownloader] Unexpected answer on resume: {}",
+                    describe(&response)
+                );
                 if response.status().as_u16() >= 400 {
                     return Err(status_error(&response));
                 }
