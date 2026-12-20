@@ -299,8 +299,15 @@ fn parse_post_json(json: &str) -> Result<Post, String> {
 fn heading_section<'a>(html: &'a str, heading: &str) -> Option<&'a str> {
     let lower = html.to_ascii_lowercase();
     let needle = heading.to_ascii_lowercase();
-    let start = lower.find(&needle)?;
-    let after = start + needle.len();
+    let (start, len) = match lower.find(&needle) {
+        Some(start) => (start, needle.len()),
+        None => {
+            let single = needle.replace("mirrors", "mirror");
+            let start = lower.find(&single)?;
+            (start, single.len())
+        }
+    };
+    let after = start + len;
     let rest = &html[after..];
     let end = NEXT_HEADING.find(rest).map_or(rest.len(), |found| found.start());
     Some(&html[start..after + end])
@@ -358,6 +365,16 @@ fn hoster_for(host: &str) -> Option<&'static str> {
         .iter()
         .copied()
         .find(|hoster| browser::host_allowed(host, &[*hoster]))
+}
+
+fn archive_key(key: &str) -> String {
+    key.chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            '–' | '—' | '−' => '-',
+            other => other,
+        })
+        .collect()
 }
 
 fn archive_part(filename: &str) -> Option<(String, Option<u32>)> {
@@ -460,11 +477,11 @@ fn direct_groups(html: &str) -> Vec<Vec<String>> {
             }
         };
         let host_links = &mut hosts[index];
-        let key_lower = key.to_ascii_lowercase();
+        let key_lower = archive_key(&key);
         let archive_index = match host_links
             .archives
             .iter()
-            .position(|archive| archive.key.to_ascii_lowercase() == key_lower)
+            .position(|archive| archive_key(&archive.key) == key_lower)
         {
             Some(index) => index,
             None => {
