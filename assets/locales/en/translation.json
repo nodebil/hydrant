@@ -459,6 +459,7 @@
     "loading_torrent_files": "Loading torrent files…",
     "search_torrent_files": "Search files",
     "selected_files": "Selected files",
+    "required_file": "Required",
     "selected_size": "Selected size",
     "select_all_files": "Select all",
     "clear_file_selection": "Clear",

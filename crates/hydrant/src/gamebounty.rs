@@ -119,6 +119,7 @@ impl Source for GameBounty {
                 size: hit.size.or(info.size),
                 uploaded: hit.updated.or(info.updated),
                 build: hit.build.or(info.build),
+                ..Entry::default()
             });
         }
         if entries.is_empty()

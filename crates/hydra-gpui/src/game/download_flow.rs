@@ -104,6 +104,8 @@ pub struct Settings {
     pub anim: ModalAnim,
     /// The `downloader:magnet` key of an option served as one archive.
     pub single_archive_key: Option<String>,
+    /// The selected hoster file indices (`None`: the default selection).
+    pub hoster_files_selected: Option<Vec<i64>>,
 }
 
 #[derive(Default)]
@@ -434,6 +436,7 @@ impl GamePage {
             has_active_download: downloads::has_active_download(cx),
             anim: ModalAnim::opening(),
             single_archive_key: None,
+            hoster_files_selected: None,
         });
         self.reset_torrent_step(cx);
         self.set_download_path(path, cx);
@@ -481,6 +484,7 @@ impl GamePage {
         if let Some(s) = self.download.settings.as_mut() {
             s.anim.close();
             s.single_archive_key = None;
+            s.hoster_files_selected = None;
         }
         self.reset_torrent_step(cx);
         cx.notify();
@@ -562,8 +566,8 @@ impl GamePage {
         let Some(map) = s.repack.as_object() else {
             return;
         };
-        let uri = repacks::uri_for(map, downloader).unwrap_or_default();
-        let parts = map
+        let mut uri = repacks::uri_for(map, downloader).unwrap_or_default();
+        let mut parts = map
             .get("uriGroups")
             .and_then(Value::as_array)
             .and_then(|groups| {
@@ -577,6 +581,13 @@ impl GamePage {
                             .collect()
                     })
             });
+        if let Some(urls) = Self::hoster_urls(map, downloader, s.hoster_files_selected.as_deref()) {
+            let Some(first) = urls.first().cloned() else {
+                return;
+            };
+            uri = first;
+            parts = (urls.len() > 1).then_some(urls);
+        }
         let payload = hydra_downloads::manager::StartPayload {
             object_id,
             title,
@@ -1294,11 +1305,19 @@ impl GamePage {
             .iter()
             .find(|o| Some(o.downloader) == s.selected)
             .is_some_and(|o| o.available && !o.not_configured);
+        let hoster_has_files = s
+            .selected
+            .zip(s.repack.as_object())
+            .and_then(|(downloader, map)| {
+                Self::hoster_urls(map, downloader, s.hoster_files_selected.as_deref())
+            })
+            .is_none_or(|urls| !urls.is_empty());
         let can_start = !s.starting
             && s.selected.is_some()
             && s.writable == Some(true)
             && enough_space
-            && option_ok;
+            && option_ok
+            && hoster_has_files;
         let no_write_permission = s.writable == Some(false);
         let error: Option<SharedString> = if no_write_permission {
             Some(tr("game_details.no_write_permission"))
@@ -1327,12 +1346,16 @@ impl GamePage {
         // "Select files to download" (torrent, TorBox and Real-Debrid
         // magnets), or the notice that the service serves the torrent as
         // one archive
-        let files_link: Option<AnyElement> = self.can_open_torrent_step().then(|| {
-            let key = self
-                .selected_magnet()
+        let torrent_step = self.can_open_torrent_step();
+        let hoster_step = !torrent_step && self.can_open_hoster_step();
+        let files_link: Option<AnyElement> = (torrent_step || hoster_step).then(|| {
+            let key = torrent_step
+                .then(|| self.selected_magnet())
+                .flatten()
                 .map(|(d, m)| format!("{}:{m}", d as i64));
-            let single = key.is_some() && s.single_archive_key == key;
-            let files_loading = self.download.torrent.as_ref().is_some_and(|t| t.loading);
+            let single = torrent_step && key.is_some() && s.single_archive_key == key;
+            let files_loading =
+                torrent_step && self.download.torrent.as_ref().is_some_and(|t| t.loading);
             if single {
                 div()
                     .pt(px(8.))
@@ -1357,8 +1380,10 @@ impl GamePage {
                     .when(enabled, |d| {
                         d.cursor_pointer()
                             .hover(|st| st.text_color(hex(theme::MUTED)))
-                            .on_click(cx.listener(|page: &mut GamePage, _, _, cx| {
-                                if let Some((downloader, magnet)) = page.selected_magnet() {
+                            .on_click(cx.listener(move |page: &mut GamePage, _, _, cx| {
+                                if hoster_step {
+                                    page.open_hoster_files(cx);
+                                } else if let Some((downloader, magnet)) = page.selected_magnet() {
                                     page.fetch_torrent_files(downloader, magnet, cx);
                                 }
                             }))
@@ -1433,6 +1458,7 @@ impl GamePage {
                         && s.selected != Some(option.downloader)
                     {
                         s.selected = Some(option.downloader);
+                        s.hoster_files_selected = None;
                         s.check_in.jump(0.0);
                         s.check_in.set(1.0, Instant::now());
                         page.reset_torrent_step(cx);

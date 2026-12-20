@@ -167,6 +167,7 @@ impl Source for SteamRip {
                 size: info.size.or(hit.size),
                 uploaded: info.updated,
                 build: hit.build.or(info.build),
+                ..Entry::default()
             });
         }
         if entries.is_empty()
@@ -602,6 +603,7 @@ fn api_entry(
         size: info.size,
         uploaded: post.updated.clone(),
         build: info.build,
+        ..Entry::default()
     }))
 }
 
