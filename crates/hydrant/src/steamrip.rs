@@ -464,7 +464,8 @@ fn parse_content(
 
 fn search_page_url(title: &str) -> String {
     let mut url = Url::parse(BASE_URL).expect("SteamRip base URL");
-    url.query_pairs_mut().append_pair("s", title);
+    url.query_pairs_mut()
+        .append_pair("s", &titles::search_query(title));
     url.to_string()
 }
 
@@ -473,7 +474,7 @@ fn api_search_url(title: &str) -> String {
     url.query_pairs_mut()
         .append_pair("per_page", &API_PAGE_SIZE.to_string())
         .append_pair("_fields", API_FIELDS)
-        .append_pair("search", &titles::normalized(title))
+        .append_pair("search", &titles::search_query(title))
         .append_pair("search_columns[]", "post_title");
     url.to_string()
 }
@@ -484,7 +485,7 @@ fn api_full_text_url(title: &str) -> String {
         .append_pair("per_page", &API_PAGE_SIZE.to_string())
         .append_pair("orderby", "relevance")
         .append_pair("_fields", "id,link,title")
-        .append_pair("search", &titles::normalized(title));
+        .append_pair("search", &titles::search_query(title));
     url.to_string()
 }
 
@@ -1180,7 +1181,7 @@ fn browser_fallback_reads_search_then_game_and_retries_empty_page() {
     assert_eq!(entries[0].uploaded.as_deref(), Some("2026-12-15T10:20:30+00:00"));
     let loaded = browser.loaded();
     assert_eq!(loaded.len(), 3);
-    assert!(loaded[0].contains("steamrip.com/?s=ELDEN+RING"));
+    assert!(loaded[0].contains("steamrip.com/?s=elden+ring"));
     assert_eq!(loaded[1], loaded[0]);
     assert_eq!(
         loaded[2],
@@ -1226,5 +1227,21 @@ fn api_blocked_or_challenged_falls_back_to_browser() {
         assert_eq!(entries.len(), 1);
         assert_eq!(browser.loaded().len(), 2);
     }
+}
+
+#[test]
+fn searches_the_last_of_us_without_trademark_symbols() {
+    let wanted = "The Last of Us™ Part I";
+    assert!(api_search_url(wanted).contains("search=last+us+part+i"));
+    assert!(api_full_text_url(wanted).contains("search=last+us+part+i"));
+    assert!(search_page_url(wanted).contains("?s=last+us+part+i"));
+    assert!(titles::confident(
+        wanted,
+        &clean_title("The Last of Us Part I Free Download (v1.1.5.0)")
+    ));
+    assert!(!titles::confident(
+        wanted,
+        &clean_title("The Last of Us Part II Remastered Free Download (v1.6.10721.105)")
+    ));
 }
 }

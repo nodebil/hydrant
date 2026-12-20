@@ -57,6 +57,16 @@ pub fn normalized(title: &str) -> String {
     tokens(title).join(" ")
 }
 
+/// The query for a site's title search: [`normalized`], else the trimmed title.
+pub fn search_query(title: &str) -> String {
+    let normalized = normalized(title);
+    if normalized.is_empty() {
+        title.trim().to_string()
+    } else {
+        normalized
+    }
+}
+
 /// A match close enough to be the same game.
 pub fn confident(wanted: &str, found: &str) -> bool {
     similarity(wanted, found) >= 0.8
@@ -101,7 +111,12 @@ fn tokens(title: &str) -> Vec<String> {
             .replace(&format!("[{year}]"), " "),
         None => title.to_string(),
     };
-    let title: String = title
+    // Trademark/copyright signs must go before NFKD: ™ decomposes to "TM".
+    let cleaned: String = title
+        .chars()
+        .filter(|c| !matches!(c, '™' | '℠' | '®' | '©'))
+        .collect();
+    let title: String = cleaned
         .nfkd()
         .filter(|c| !is_combining_mark(*c) && !matches!(c, '\'' | '’' | ','))
         .flat_map(char::to_lowercase)
@@ -148,6 +163,7 @@ mod tests {
             ("DOOM (2016)", "Doom"),
             ("Warhammer 40,000: Darktide", "Warhammer 40000 Darktide"),
             ("Cyberpunk 2077", "Cyberpunk 2077 v2.31"),
+            ("The Last of Us™ Part I", "The Last of Us Part I"),
         ] {
             assert_eq!(similarity(wanted, found), 1.0, "{wanted} / {found}");
         }
@@ -167,6 +183,20 @@ mod tests {
         }
         let soundtrack = similarity("Stardew Valley", "Stardew Valley Soundtrack");
         assert!(soundtrack > 0.0 && soundtrack < 1.0);
+    }
+
+    #[test]
+    fn ignores_trademark_symbols_in_titles_and_queries() {
+        assert_eq!(normalized("The Last of Us™ Part I"), "last us part i");
+        assert_eq!(search_query("The Last of Us™ Part I"), "last us part i");
+        assert!(confident(
+            "The Last of Us™ Part I",
+            "The Last of Us Part I"
+        ));
+        assert!(!confident(
+            "The Last of Us™ Part I",
+            "The Last of Us Part II Remastered"
+        ));
     }
 
     #[test]
