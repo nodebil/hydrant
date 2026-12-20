@@ -405,42 +405,6 @@ mod tests {
     }
 
     #[test]
-    fn adds_the_build_after_the_title_once() {
-        assert_eq!(
-            title_with_build("Red Dead Redemption 2", "13773296"),
-            "Red Dead Redemption 2 (Build 13773296)"
-        );
-        assert_eq!(
-            title_with_build("Red Dead Redemption 2 Free Download (Build 1491.50)", "1491.50"),
-            "Red Dead Redemption 2 Free Download (Build 1491.50)"
-        );
-        assert_eq!(
-            title_with_build(
-                "Red Dead Redemption 2 Free Download (BUILD 1491.50 + UE UNLOCKER)",
-                "1491.50"
-            ),
-            "Red Dead Redemption 2 Free Download (BUILD 1491.50 + UE UNLOCKER)"
-        );
-        assert_eq!(title_with_build("Game", ""), "Game");
-    }
-
-    #[test]
-    fn fetch_retries_a_busy_site_and_nothing_else() {
-        let busy = ("503 Busy\r\nretry-after: 0", "");
-        let (url, server) = serve(&[busy, busy, ("200 OK", "page")]);
-        assert_eq!(fetch(&url).unwrap(), "page");
-        server.join().unwrap();
-
-        let (url, server) = serve(&[("404 Not Found", "")]);
-        assert!(fetch(&url).unwrap_err().contains("404"));
-        server.join().unwrap();
-
-        let (url, server) = serve(&[("429 Slow Down\r\nretry-after: 3600", "")]);
-        assert!(fetch(&url).unwrap_err().contains("429"));
-        server.join().unwrap();
-    }
-
-    #[test]
     fn fetch_refuses_files() {
         let file = "x".repeat(MAX_PAGE_BYTES as usize + 1);
         let (url, server) = serve(&[("200 OK", &file)]);

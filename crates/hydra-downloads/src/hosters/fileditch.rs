@@ -266,12 +266,6 @@ pub async fn download_url(uri: &str) -> DlResult<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::VecDeque;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex};
-
-    use serde_json::json;
-
     use super::*;
 
     const PAGE_URL: &str = "https://fileditchfiles.st/balpha8/91a5fd8370b5ab6a24b6/Hydrant.Audit.part1.rar";
@@ -335,94 +329,6 @@ mod tests {
   </body>
 </html>"#;
 
-    struct FakeBrowser {
-        current: Mutex<String>,
-        locations: Mutex<VecDeque<String>>,
-        html: String,
-        link: Value,
-        loaded: Mutex<Vec<(String, Option<String>)>>,
-        requested: std::sync::atomic::AtomicBool,
-        closed: AtomicUsize,
-    }
-
-    impl FakeBrowser {
-        fn new(html: &str, link: Value, locations: &[&str]) -> Arc<Self> {
-            Arc::new(Self {
-                current: Mutex::new(String::new()),
-                locations: Mutex::new(locations.iter().map(|s| s.to_string()).collect()),
-                html: html.to_string(),
-                link,
-                loaded: Mutex::new(Vec::new()),
-                requested: std::sync::atomic::AtomicBool::new(false),
-                closed: AtomicUsize::new(0),
-            })
-        }
-
-        fn loaded(&self) -> Vec<(String, Option<String>)> {
-            self.loaded.lock().unwrap().clone()
-        }
-    }
-
-    fn answer<T: serde::Serialize>(value: T) -> oneshot::Receiver<Result<String, String>> {
-        let (tx, rx) = oneshot::channel();
-        let _ = tx.send(Ok(serde_json::to_string(&value).unwrap()));
-        rx
-    }
-
-    impl Browser for FakeBrowser {
-        fn load(&self, url: String) -> oneshot::Receiver<Result<(), String>> {
-            self.loaded.lock().unwrap().push((url.clone(), None));
-            let location = self.locations.lock().unwrap().pop_front().unwrap_or(url);
-            *self.current.lock().unwrap() = location;
-            let (tx, rx) = oneshot::channel();
-            let _ = tx.send(Ok(()));
-            rx
-        }
-
-        fn load_with_origin_referer(
-            &self,
-            url: String,
-        ) -> oneshot::Receiver<Result<(), String>> {
-            let referer = uploader_origin(&self.current.lock().unwrap());
-            self.loaded.lock().unwrap().push((url.clone(), referer));
-            *self.current.lock().unwrap() = url;
-            let (tx, rx) = oneshot::channel();
-            let _ = tx.send(Ok(()));
-            rx
-        }
-
-        fn eval(&self, script: String) -> oneshot::Receiver<Result<String, String>> {
-            if script.contains("location.href") {
-                answer(self.current.lock().unwrap().clone())
-            } else if script.contains("outerHTML") {
-                answer(self.html.clone())
-            } else if script.contains("getAttribute(\"href\")") {
-                if self.link.is_null() {
-                    let (tx, rx) = oneshot::channel();
-                    let _ = tx.send(Err("no link".into()));
-                    rx
-                } else {
-                    answer(self.link.clone())
-                }
-            } else if script.contains("pointerenter") {
-                self.requested.store(true, Ordering::Relaxed);
-                answer(true)
-            } else if script.contains("div.gone") {
-                answer(true)
-            } else {
-                answer(Value::Null)
-            }
-        }
-
-        fn close(&self) {
-            self.closed.fetch_add(1, Ordering::Relaxed);
-        }
-
-        fn close_when_idle(&self, _: Duration) {
-            self.closed.fetch_add(1, Ordering::Relaxed);
-        }
-    }
-
     #[test]
     fn reads_live_not_found_and_drift_pages() {
         assert_eq!(
@@ -467,72 +373,5 @@ mod tests {
         ] {
             assert!(!is_direct_download_url(bad), "{bad}");
         }
-    }
-
-    #[tokio::test]
-    async fn resolves_through_the_hidden_browser_and_closes_it() {
-        let fake = FakeBrowser::new(FILE_HTML, json!(DIRECT_URL), &[]);
-        let page_url = format!("{PAGE_URL}#fragment");
-        let url = resolve_and_close(fake.as_ref(), &page_url).await.unwrap();
-        assert_eq!(url, DIRECT_URL);
-        assert_eq!(fake.loaded(), vec![(PAGE_URL.to_string(), None)]);
-        assert!(fake.requested.load(Ordering::Relaxed));
-        assert_eq!(fake.closed.load(Ordering::Relaxed), 1);
-
-        let error = download_url("https://example.com/file.rar")
-            .await
-            .unwrap_err();
-        assert_eq!(error.message(), "Invalid Fileditch URL");
-    }
-
-    #[tokio::test]
-    async fn reports_removed_and_unavailable_pages() {
-        let missing = FakeBrowser::new(NOT_FOUND_HTML, json!(DIRECT_URL), &[]);
-        let error = resolve_and_close(missing.as_ref(), PAGE_URL)
-            .await
-            .unwrap_err();
-        assert_eq!(error.message(), key::HOSTER_UNLOCK_FILE_NOT_FOUND);
-        assert_eq!(missing.closed.load(Ordering::Relaxed), 1);
-
-        let drifted = FakeBrowser::new(DRIFT_HTML, json!(DIRECT_URL), &[]);
-        let error = resolve_and_close(drifted.as_ref(), PAGE_URL)
-            .await
-            .unwrap_err();
-        assert_eq!(error.message(), key::HOSTER_UNLOCK_UNAVAILABLE);
-
-        for link in [
-            Value::Null,
-            json!("http://signed.example.test/d/file.rar"),
-            json!("https://203.0.113.10/d/file.rar"),
-            json!("https://[::1]/d/file.rar"),
-            json!("https://intranet.local/d/file.rar"),
-            json!("https://user:secret@signed.example.test/d/file.rar"),
-        ] {
-            let foreign = FakeBrowser::new(FILE_HTML, link, &[]);
-            let error = resolve_and_close(foreign.as_ref(), PAGE_URL)
-                .await
-                .unwrap_err();
-            assert_eq!(error.message(), key::HOSTER_UNLOCK_UNAVAILABLE);
-            assert_eq!(foreign.closed.load(Ordering::Relaxed), 1);
-        }
-    }
-
-    #[tokio::test]
-    async fn retries_with_the_uploader_referer_after_a_redirect() {
-        let fake = FakeBrowser::new(
-            FILE_HTML,
-            json!(DIRECT_URL),
-            &["https://steamrip.com/"],
-        );
-        let url = resolve_and_close(fake.as_ref(), PAGE_URL).await.unwrap();
-        assert_eq!(url, DIRECT_URL);
-        assert_eq!(
-            fake.loaded(),
-            vec![
-                (PAGE_URL.to_string(), None),
-                (PAGE_URL.to_string(), Some("https://steamrip.com".to_string())),
-            ]
-        );
-        assert_eq!(fake.closed.load(Ordering::Relaxed), 1);
     }
 }

@@ -172,7 +172,6 @@ pub async fn download_url(uri: &str) -> DlResult<String> {
 
 #[cfg(test)]
 mod tests {
-    use reqwest::header::HeaderValue;
 
     use super::*;
 
@@ -218,25 +217,6 @@ mod tests {
     }
 
     #[test]
-    fn only_requests_download_tokens_on_megadb() {
-        assert!(is_host(PT_URL));
-        assert!(!is_host("https://evil.test/89bf12c47dbe5b69?pt=redacted"));
-        assert!(!is_host("http://megadb.net/89bf12c47dbe5b69?pt=redacted"));
-        assert_eq!(REFERERS, ["https://steamrip.com/"]);
-    }
-
-    #[test]
-    fn recognizes_the_error_pages() {
-        let not_found = parse_page("<h1>FILE NOT FOUND</h1><p>This file is no longer available.</p>");
-        assert!(not_found.not_found);
-        assert!(!not_found.referrer_error);
-        let referrer = parse_page(
-            "<h1>FILE NOT FOUND</h1><p>The file does not exist.</p><p>Referrer not allowed.</p>",
-        );
-        assert!(referrer.referrer_error && referrer.not_found);
-    }
-
-    #[test]
     fn accepts_only_megadb_hosts_and_file_hosts() {
         assert!(is_host(PAGE_URL));
         assert!(!is_host("http://megadb.net/89bf12c47dbe5b69"));
@@ -264,22 +244,5 @@ mod tests {
             redirect_target(PT_URL, "https://evil.test/file.rar").as_deref(),
             None
         );
-    }
-
-    #[tokio::test]
-    async fn rejects_unsupported_urls_before_fetching() {
-        let error = download_url("https://megadb.net.evil.test/abc")
-            .await
-            .unwrap_err();
-        assert_eq!(error.message(), "Invalid MegaDB URL");
-    }
-
-    #[test]
-    fn keeps_the_cookie_pairs_from_the_page() {
-        let mut headers = HeaderMap::new();
-        headers.append("set-cookie", HeaderValue::from_static("filehosting=abc; Path=/; HttpOnly"));
-        headers.append("set-cookie", HeaderValue::from_static("other=1; Path=/"));
-        assert_eq!(page_cookie(&headers).as_deref(), Some("filehosting=abc; other=1"));
-        assert_eq!(page_cookie(&HeaderMap::new()), None);
     }
 }

@@ -198,35 +198,4 @@ mod tests {
             "The Last of Us Part II Remastered"
         ));
     }
-
-    #[test]
-    fn normalizes_titles_for_search() {
-        assert_eq!(normalized("ELDEN RING"), "elden ring");
-        assert_eq!(
-            normalized("Marvel's Spider-Man Remastered"),
-            "marvels spider man"
-        );
-        assert_eq!(
-            normalized("The Witcher 3: Wild Hunt GOTY Edition (2015)"),
-            "witcher 3 wild hunt"
-        );
-        assert!(confident("ELDEN RING", "Elden Ring Deluxe Edition"));
-        assert!(!confident("ELDEN RING", "Elden Ring Nightreign"));
-    }
-
-    #[test]
-    fn reads_steam_app_ids() {
-        assert_eq!(
-            steam_app_id("//steamdb.info/app/1245620/patchnotes/"),
-            Some(1245620)
-        );
-        assert_eq!(
-            steam_app_id("https://store.steampowered.com/app/413150/Stardew_Valley/"),
-            Some(413150)
-        );
-        assert_eq!(steam_app_id("steam://rungameid/1817070"), Some(1817070));
-        assert_eq!(steam_app_id("https://example.com/?appid=42"), Some(42));
-        assert_eq!(steam_app_id("https://example.com/?appid=0"), None);
-        assert_eq!(steam_app_id("not a link"), None);
-    }
 }

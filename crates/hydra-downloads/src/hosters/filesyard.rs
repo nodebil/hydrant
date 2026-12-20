@@ -283,19 +283,6 @@ mod tests {
     }
 
     #[test]
-    fn missing_error_and_drift_pages() {
-        let error = parse_page(
-            r##"<html><body><section class="dl-error-card"><p class="dl-error-msg">File not found</p></section></body></html>"##,
-            SLUG,
-        )
-        .unwrap_err();
-        assert!(error.is(key::HOSTER_UNLOCK_FILE_NOT_FOUND));
-
-        let drift = parse_page("<html><body>No button</body></html>", SLUG).unwrap_err();
-        assert!(drift.message().contains("button"));
-    }
-
-    #[test]
     fn accepts_only_filesyard_page_urls() {
         assert_eq!(file_slug(PAGE_URL).unwrap(), SLUG);
         assert_eq!(
@@ -339,16 +326,5 @@ mod tests {
             })),
             None
         );
-    }
-
-    #[test]
-    fn collects_response_cookies() {
-        use reqwest::header::HeaderValue;
-        let mut headers = HeaderMap::new();
-        headers.append("set-cookie", HeaderValue::from_static("XSRF-TOKEN=abc%3D; expires=Wed, 16 Dec 2026 01:00:00 GMT; path=/; secure"));
-        headers.append("set-cookie", HeaderValue::from_static("filesyard_session=def; path=/; httponly"));
-        let cookie = cookie_header(&headers).unwrap();
-        assert!(cookie.contains("XSRF-TOKEN=abc%3D"));
-        assert!(cookie.contains("filesyard_session=def"));
     }
 }

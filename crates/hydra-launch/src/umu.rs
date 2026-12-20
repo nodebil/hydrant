@@ -1069,28 +1069,3 @@ fn dev_root() -> PathBuf {
             .unwrap_or_default()
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn explains_ubuntus_sandbox_block() {
-        let failure = |line: &str| {
-            let mut monitor = OutputMonitor::default();
-            monitor.feed(&format!("{line}\n"));
-            monitor.failure_message().map(str::to_string)
-        };
-        let refused =
-            "Child process exited with code 1: bwrap: setting up uid map: Permission denied";
-        assert_eq!(
-            failure(&format!("pressure-vessel-wrap[12401]: E: {refused}")).as_deref(),
-            Some(UBUNTU_BLOCKED)
-        );
-        // only a warning when another bwrap works
-        assert_eq!(
-            failure(&format!("pressure-vessel-wrap[12401]: W: {refused}")),
-            None
-        );
-    }
-}

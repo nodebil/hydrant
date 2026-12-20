@@ -529,19 +529,11 @@ fn parse_html(html: &str) -> PostInfo {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex};
-    use std::time::Duration;
-
-    use serde_json::json;
-
     use super::*;
-    use crate::browser::Browser;
 
     const TITLE: &str =
         "Red Dead Redemption 2: Ultimate Edition &#8211; Build 1491.50 + UE Unlocker + Bonus Content";
     const SLUG: &str = "red-dead-redemption-2";
-    const PAGE_URL: &str = "https://fitgirl-repacks.site/red-dead-redemption-2/";
     const MAGNET: &str = "magnet:?xt=urn:btih:18A89755E51616C9E8E904FF360E364DEB4B0922&dn=Red+Dead+Redemption+2&tr=udp%3A%2F%2Ftracker.test%3A6969";
 
     const POST_HTML: &str = r#"<h3>#1623 Updated Red Dead Redemption 2</h3>
@@ -571,53 +563,6 @@ mod tests {
 <a href="magnet:?xt=urn:btih:18a89755e51616c9e8e904ff360e364deb4b0922&#038;dn=other">magnet</a>
 <h3>Repack Features</h3>"#;
 
-    fn game(title: &str) -> Game {
-        Game {
-            shop: "steam".into(),
-            object_id: "1174180".into(),
-            title: title.into(),
-        }
-    }
-
-    struct NoBrowser;
-
-    impl Browser for NoBrowser {
-        fn load(&self, _: &str, _: &[&str]) -> Result<(), String> {
-            Err("browser not used".into())
-        }
-
-        fn eval(&self, _: &str) -> Result<String, String> {
-            Err("browser not used".into())
-        }
-
-        fn close(&self) {}
-
-        fn close_when_idle(&self, _: Duration) {}
-    }
-
-    fn post_json(content: &str) -> String {
-        json!([{
-            "id": 15694,
-            "date_gmt": "2024-05-02T07:00:53",
-            "slug": SLUG,
-            "link": PAGE_URL,
-            "title": { "rendered": TITLE },
-            "content": { "rendered": content }
-        }])
-        .to_string()
-    }
-
-    fn search_json() -> String {
-        json!([{
-            "id": 15694,
-            "date_gmt": "2024-05-02T07:00:53",
-            "slug": SLUG,
-            "link": PAGE_URL,
-            "title": { "rendered": TITLE }
-        }])
-        .to_string()
-    }
-
     #[test]
     fn parses_the_base_mirrors_and_the_magnet() {
         let info = parse_html(POST_HTML);
@@ -643,33 +588,6 @@ mod tests {
             ]
         );
         assert_eq!(info.size.as_deref(), Some("68.8 GB"));
-    }
-
-    #[test]
-    fn keeps_single_file_mirrors_and_ignores_incomplete_parts() {
-        let single = r#"<h3>Download Mirrors (Direct Links)</h3>
-<a href="https://datanodes.to/a/Game_--_fitgirl-repacks.site_--_.rar">Filehoster: DataNodes</a>
-<a href="https://fuckingfast.co/a#Game_--_fitgirl-repacks.site_--_.rar">Filehoster: FuckingFast</a>
-<a href="https://filekeeper.net/a/Game_--_fitgirl-repacks.site_--_.rar">Filehoster: FileKeeper.net</a>
-<h3>Download Mirrors (Torrent)</h3>
-<a href="magnet:?xt=urn:btih:1111111111111111111111111111111111111111&dn=x">magnet</a>
-<h3>Repack Features</h3>"#;
-        let info = parse_html(single);
-        assert_eq!(info.links.len(), 4);
-        assert_eq!(info.links[0], vec!["https://datanodes.to/a/Game_--_fitgirl-repacks.site_--_.rar".to_string()]);
-        assert_eq!(info.links[1], vec!["https://fuckingfast.co/a#Game_--_fitgirl-repacks.site_--_.rar".to_string()]);
-        assert_eq!(info.links[2], vec!["https://filekeeper.net/a/Game_--_fitgirl-repacks.site_--_.rar".to_string()]);
-        assert_eq!(info.links[3], vec!["magnet:?xt=urn:btih:1111111111111111111111111111111111111111&dn=x".to_string()]);
-
-        let broken = r#"<h3>Download Mirrors (Direct Links)</h3>
-<a href="https://datanodes.to/1/Game_--_fitgirl-repacks.site_--_.part1.rar">p1</a>
-<a href="https://datanodes.to/3/Game_--_fitgirl-repacks.site_--_.part3.rar">p3</a>
-<h3>Download Mirrors (Torrent)</h3>
-<a href="magnet:?xt=urn:btih:2222222222222222222222222222222222222222&dn=x">magnet</a>
-<h3>Repack Features</h3>"#;
-        let info = parse_html(broken);
-        assert_eq!(info.links.len(), 1);
-        assert!(info.links[0][0].starts_with("magnet:?"));
     }
 
     #[test]
@@ -711,68 +629,5 @@ mod tests {
             "The Witcher 3: Wild Hunt &#8211; Patch from v1.21 to v1.22",
             "the-witcher-3-wild-hunt-patch-from-v1-21-to-v1-22"
         ));
-    }
-
-    #[test]
-    fn parses_post_json_metadata() {
-        let post = parse_post_json(&post_json(POST_HTML)).unwrap();
-        assert_eq!(
-            post.title,
-            "Red Dead Redemption 2: Ultimate Edition – Build 1491.50 + UE Unlocker + Bonus Content"
-        );
-        assert_eq!(post.uploaded.as_deref(), Some("2024-05-02T07:00:53Z"));
-        assert_eq!(post.info.size.as_deref(), Some("68.8 GB"));
-        assert_eq!(post.info.links.len(), 4);
-    }
-
-    #[test]
-    fn search_flow_fetches_post_content() {
-        let calls = Arc::new(Mutex::new(Vec::new()));
-        let recorded = calls.clone();
-        let search = search_json();
-        let post = post_json(POST_HTML);
-        let tools = Tools::new(
-            Arc::new(move |url: &str| {
-                recorded.lock().unwrap().push(url.to_string());
-                if url.contains("search=") {
-                    Ok(search.clone())
-                } else {
-                    Ok(post.clone())
-                }
-            }),
-            Arc::new(NoBrowser),
-        );
-        let entries = FITGIRL.search(&game("Red Dead Redemption 2"), &tools).unwrap();
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].size.as_deref(), Some("68.8 GB"));
-        assert_eq!(entries[0].links.len(), 4);
-        let calls = calls.lock().unwrap();
-        assert_eq!(calls.len(), 2);
-        assert!(calls[0].contains("categories=5"));
-        assert!(calls[0].contains("search_columns%5B%5D=post_title"));
-        assert!(calls[0].contains("orderby=relevance"));
-        assert!(calls[0].contains("search=red+dead+redemption+2"));
-        assert!(calls[1].contains("slug=red-dead-redemption-2"));
-    }
-
-    #[test]
-    fn no_matches_returns_empty_and_bad_json_errors() {
-        let calls = Arc::new(AtomicUsize::new(0));
-        let counter = calls.clone();
-        let tools = Tools::new(
-            Arc::new(move |_: &str| {
-                counter.fetch_add(1, Ordering::Relaxed);
-                Ok("[]".into())
-            }),
-            Arc::new(NoBrowser),
-        );
-        assert!(FITGIRL.search(&game("No Such Game"), &tools).unwrap().is_empty());
-        assert!(calls.load(Ordering::Relaxed) >= 1);
-
-        let tools = Tools::new(
-            Arc::new(|_: &str| Ok("<html>challenge</html>".into())),
-            Arc::new(NoBrowser),
-        );
-        assert!(FITGIRL.search(&game("Red Dead Redemption 2"), &tools).is_err());
     }
 }

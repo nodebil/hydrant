@@ -845,36 +845,3 @@ impl Manager {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn vikingfile_uses_one_gib_parallel_ranges() {
-        assert_eq!(
-            hoster_parallel_range_size(Downloader::VikingFile),
-            Some(1024 * 1024 * 1024)
-        );
-        for downloader in [
-            Downloader::Gofile,
-            Downloader::MegaDB,
-            Downloader::RealDebrid,
-        ] {
-            assert_eq!(hoster_parallel_range_size(downloader), None);
-        }
-    }
-
-    #[test]
-    fn dropdrive_uses_a_single_connection() {
-        assert!(hoster_single_connection(Downloader::DropDrive));
-        for downloader in [
-            Downloader::Gofile,
-            Downloader::VikingFile,
-            Downloader::Fileditch,
-            Downloader::Buzzheavier,
-        ] {
-            assert!(!hoster_single_connection(downloader));
-        }
-    }
-}

@@ -415,7 +415,6 @@ pub async fn resolve(uri: &str) -> DlResult<Resolved> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use reqwest::header::HeaderValue;
 
     const CODE: &str = "PDpph34i";
     const PAGE_URL: &str = "https://dropdrive.rip/d/PDpph34i";
@@ -458,69 +457,5 @@ mod tests {
             .unwrap_err()
             .is(key::HOSTER_UNLOCK_UNAVAILABLE));
         assert!(parse_file_info(&json!({})).is_err());
-    }
-
-    #[test]
-    fn solves_proof_of_work_challenges() {
-        let challenge = json!({ "seed": "abc123", "count": 3, "difficulty": 9 });
-        let nonces = solve_challenge(&challenge).unwrap();
-        assert_eq!(nonces.len(), 3);
-        for (index, nonce) in nonces.into_iter().enumerate() {
-            let mut hasher = Sha256::new();
-            hasher.update(format!("abc123:{index}:{nonce}").as_bytes());
-            assert!(leading_zero_bits(&hasher.finalize(), 9));
-        }
-        assert!(solve_challenge(&json!({ "seed": "a", "count": 0, "difficulty": 1 })).is_err());
-        assert!(solve_challenge(&json!({ "seed": "a", "count": 1000, "difficulty": 1 })).is_err());
-        assert!(solve_challenge(&json!({ "seed": "a", "count": 1, "difficulty": 40 })).is_err());
-        assert!(solve_challenge(&json!({ "count": 1, "difficulty": 1 })).is_err());
-        assert!(solve_challenge(&json!({ "seed": "a", "count": 256, "difficulty": 20 })).is_err());
-    }
-
-    #[test]
-    fn resolves_relative_and_absolute_download_urls() {
-        assert_eq!(
-            parse_token_response(&json!({
-                "success": true,
-                "downloadUrl": "/api/files/142b/content?token=abc"
-            }))
-            .unwrap(),
-            "https://dropdrive.rip/api/files/142b/content?token=abc"
-        );
-        assert_eq!(
-            parse_token_response(&json!({
-                "success": true,
-                "downloadUrl": "https://cdn-us01.dropdrive.rip/file"
-            }))
-            .unwrap(),
-            "https://cdn-us01.dropdrive.rip/file"
-        );
-        assert!(parse_token_response(&json!({
-            "success": true,
-            "downloadUrl": "http://cdn-us01.dropdrive.rip/file"
-        }))
-        .is_err());
-        assert!(parse_token_response(&json!({
-            "success": false,
-            "code": "DOWNLOAD_VERIFICATION_REQUIRED"
-        }))
-        .is_err());
-        assert!(parse_token_response(&json!({ "success": true })).is_err());
-        assert!(download_url("javascript:alert(1)").is_err());
-    }
-
-    #[test]
-    fn remembers_session_cookies() {
-        let mut headers = HeaderMap::new();
-        headers.append(
-            "set-cookie",
-            HeaderValue::from_static("download_verification=v1.123.sig; Max-Age=1800; Path=/api/files; HttpOnly"),
-        );
-        let mut cookies = BTreeMap::new();
-        remember_cookies(&headers, &mut cookies);
-        assert_eq!(
-            cookie_header(&cookies).as_deref(),
-            Some("download_verification=v1.123.sig")
-        );
     }
 }

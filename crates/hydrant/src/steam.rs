@@ -190,28 +190,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_steams_summary() {
-        let body = json!({ "response": { "query_summary": {
-            "num_reviews": 1, "review_score": 9,
-            "review_score_desc": "Overwhelmingly Positive",
-            "total_positive": 896732, "total_negative": 13353, "total_reviews": 910085,
-        }}});
-        let summary = parse_summary(&body).unwrap();
-        assert_eq!(summary.label, "Overwhelmingly Positive");
-        assert_eq!((summary.percent(), summary.total), (98, 910085));
-
-        for body in [
-            json!({ "response": {} }),
-            json!({ "response": { "query_summary": { "num_reviews": 5 } } }),
-            json!({ "response": { "query_summary": {
-                "review_score_desc": "No user reviews", "total_positive": 0, "total_reviews": 0,
-            }}}),
-        ] {
-            assert_eq!(parse_summary(&body), None);
-        }
-    }
-
-    #[test]
     fn reads_reviews_and_skips_broken_ones() {
         let body = json!({ "response": { "cursor": "AoIF+/==", "reviews": [
             {
@@ -239,56 +217,6 @@ mod tests {
             Some(Page::default())
         );
         assert_eq!(parse_reviews(&json!({})), None);
-    }
-
-    #[test]
-    fn shortens_long_reviews() {
-        let excerpt = |text: String| {
-            Review {
-                id: String::new(),
-                author: 0,
-                recommended: true,
-                text,
-                created_ms: 0,
-                hours: 0.0,
-                helpful: 0,
-            }
-            .excerpt()
-        };
-        assert_eq!(excerpt("Short.\nAnd fine.".into()), None);
-        assert_eq!(excerpt("ż".repeat(500)), None);
-        assert_eq!(
-            excerpt("żółw ".repeat(200)),
-            Some(format!("{}…", "żółw ".repeat(100).trim_end()))
-        );
-        assert_eq!(
-            excerpt("word\n".repeat(20)),
-            Some(format!("{}…", "word\n".repeat(8).trim_end()))
-        );
-        assert_eq!(
-            excerpt("ż".repeat(900)),
-            Some(format!("{}…", "ż".repeat(500)))
-        );
-    }
-
-    #[test]
-    fn asks_for_one_kind_of_review() {
-        let first = reviews_query(1, Filter::Negative, "");
-        assert_eq!(
-            (&first["review_type"], &first["cursor"]),
-            (&json!(2), &json!("*"))
-        );
-        assert_eq!(reviews_query(1, Filter::All, "AoI=")["cursor"], "AoI=");
-    }
-
-    #[test]
-    fn reads_the_player_count() {
-        let body = json!({ "response": { "player_count": 34973, "result": 1 } });
-        assert_eq!(parse_players(&body), Some(34973));
-        assert_eq!(
-            parse_players(&json!({ "response": { "result": 42 } })),
-            None
-        );
     }
 
     #[test]

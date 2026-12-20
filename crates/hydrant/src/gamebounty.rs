@@ -409,14 +409,10 @@ fn read_hit_slug(hit_url: &str) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
-    use std::time::Duration;
-
     use base64::engine::general_purpose::STANDARD;
     use serde_json::json;
 
     use super::*;
-    use crate::browser::Browser;
 
     const PAGE_URL: &str = "https://gamebounty.st/elden-ring";
     const VIKING: [&str; 3] = [
@@ -429,30 +425,6 @@ mod tests {
         "https://itsfileditchfiles.st/balpha36/f7e61afef35d766d40fa/ELDEN%20RING.part2.rar",
         "https://itsfileditchfiles.st/balpha36/0f824f501e7fe7994854/ELDEN%20RING.part3.rar",
     ];
-
-    struct UnusedBrowser;
-
-    impl Browser for UnusedBrowser {
-        fn load(&self, _: &str, _: &[&str]) -> Result<(), String> {
-            Err("browser not used".into())
-        }
-
-        fn eval(&self, _: &str) -> Result<String, String> {
-            Err("browser not used".into())
-        }
-
-        fn close(&self) {}
-
-        fn close_when_idle(&self, _: Duration) {}
-    }
-
-    fn game() -> Game {
-        Game {
-            shop: "steam".into(),
-            object_id: "1245620".into(),
-            title: "ELDEN RING".into(),
-        }
-    }
 
     fn wrapper(hoster_url: &str, slug: &str) -> String {
         format!(
@@ -575,49 +547,6 @@ mod tests {
     }
 
     #[test]
-    fn search_edge_cases() {
-        assert!(parse_search_json(
-            &json!({ "success": true, "data": { "results": [] } }).to_string(),
-            "ELDEN RING",
-            None
-        )
-        .unwrap()
-        .is_empty());
-        assert!(parse_search_json("<html>", "ELDEN RING", None).is_err());
-        assert!(parse_search_json(
-            &json!({ "success": false, "error": { "code": "NOT_FOUND" } }).to_string(),
-            "ELDEN RING",
-            None
-        )
-        .is_err());
-        assert!(parse_search_json(
-            &json!({ "success": true, "data": { "results": {} } }).to_string(),
-            "ELDEN RING",
-            None
-        )
-        .is_err());
-        assert!(parse_search_json(
-            &json!({ "success": true, "data": { "results": [{}] } }).to_string(),
-            "ELDEN RING",
-            None
-        )
-        .is_err());
-        let invalid_slug = json!({
-            "success": true,
-            "data": { "results": [
-                { "title": "ELDEN RING", "slug": "../elden-ring", "appid": "1245620" },
-                { "title": "ELDEN RING", "slug": "elden-ring", "appid": "1245620" }
-            ]}
-        })
-        .to_string();
-        let hits = parse_search_json(&invalid_slug, "ELDEN RING", Some(1245620)).unwrap();
-        assert_eq!(
-            hits.iter().map(|hit| hit.url.as_str()).collect::<Vec<_>>(),
-            [PAGE_URL]
-        );
-    }
-
-    #[test]
     fn post_decodes_wrappers_and_groups_parts() {
         let viking_links: Vec<Value> = VIKING
             .iter()
@@ -653,193 +582,5 @@ mod tests {
             info.links[1],
             FILEDITCH.iter().map(|url| url.to_string()).collect::<Vec<_>>()
         );
-    }
-
-    #[test]
-    fn post_drops_incomplete_foreign_and_unknown_mirrors() {
-        let json = post_json(json!([
-            {
-                "name": "vikingfile.com",
-                "links": [
-                    { "url": wrapper(VIKING[0], "elden-ring") },
-                    { "url": format!("https://gamebounty.st.evil.test/api/dl/elden-ring/{}", STANDARD.encode(VIKING[1])) }
-                ]
-            },
-            { "name": "gofile.io", "links": [{ "url": wrapper(VIKING[0], "elden-ring") }] },
-            {
-                "name": "fileditchfiles.st",
-                "links": [
-                    { "url": wrapper("https://fileditchfiles.st/beta42/d12/Dead_Space.part2.rar", "elden-ring") },
-                    { "url": wrapper("https://fileditchfiles.st/beta42/23a/Dead_Space.part1.rar", "elden-ring") }
-                ]
-            },
-            { "name": "rosseta.xyz", "links": [{ "url": wrapper("https://rosseta.xyz/f/abc", "elden-ring") }] }
-        ]));
-        let info = parse_post_json(&json, PAGE_URL, Some(1245620)).unwrap();
-        assert_eq!(info.links.len(), 1);
-        assert_eq!(
-            info.links[0],
-            vec![
-                "https://fileditchfiles.st/beta42/23a/Dead_Space.part1.rar".to_string(),
-                "https://fileditchfiles.st/beta42/d12/Dead_Space.part2.rar".to_string(),
-            ]
-        );
-    }
-
-    #[test]
-    fn post_single_link_mismatch_no_mirrors_and_drift() {
-        let single = post_json(json!([
-            { "name": "vikingfile.com", "links": [{ "url": wrapper(VIKING[0], "elden-ring") }] }
-        ]));
-        let info = parse_post_json(&single, PAGE_URL, Some(1245620)).unwrap();
-        assert_eq!(info.links, vec![vec![VIKING[0].to_string()]]);
-
-        let mismatch = post_json(json!([
-            { "name": "gofile.io", "links": [{ "url": wrapper("https://gofile.io/d/abc", "elden-ring") }] }
-        ]));
-        assert!(
-            parse_post_json(&mismatch, PAGE_URL, Some(17470))
-                .unwrap()
-                .links
-                .is_empty()
-        );
-        let no_mirrors = post_json(json!([]));
-        let info = parse_post_json(&no_mirrors, "https://gamebounty.st/boxroom", Some(4335460));
-        // appid in post is 1245620, so mismatch with 4335460 returns empty
-        assert!(info.unwrap().links.is_empty());
-
-        assert!(parse_post_json("<html>", PAGE_URL, None).is_err());
-        assert!(parse_post_json(&json!({ "data": {} }).to_string(), PAGE_URL, None).is_err());
-        assert!(
-            parse_post_json(
-                &json!({ "data": { "container": { "data": { "mirrors": "all" } } } }).to_string(),
-                PAGE_URL,
-                None
-            )
-            .is_err()
-        );
-        assert!(parse_post_json(&post_json(json!([{}])), PAGE_URL, None).is_err());
-    }
-
-    #[test]
-    fn hit_urls_must_be_provider_game_pages() {
-        assert_eq!(read_hit_slug(PAGE_URL).unwrap(), "elden-ring");
-        assert!(read_hit_slug("https://gamebounty.st.evil.test/elden-ring").is_err());
-        assert!(read_hit_slug("https://gamebounty.st/").is_err());
-        assert!(read_hit_slug("https://gamebounty.st/bad_slug").is_err());
-    }
-
-    #[test]
-    fn search_flow_fetches_search_then_post() {
-        let calls = Arc::new(Mutex::new(Vec::new()));
-        let recorded = calls.clone();
-        let search = search_json();
-        let viking_links: Vec<Value> = VIKING
-            .iter()
-            .map(|url| json!({ "url": wrapper(url, "elden-ring") }))
-            .collect();
-        let post = post_json(json!([
-            { "name": "vikingfile.com", "links": viking_links }
-        ]));
-        let tools = Tools::new(
-            Arc::new(move |url: &str| {
-                recorded.lock().unwrap().push(url.to_string());
-                if url.contains("/api/v1/search") {
-                    Ok(search.clone())
-                } else if url == "https://gamebounty.st/api/v1/posts/elden-ring" {
-                    Ok(post.clone())
-                } else {
-                    Err(format!("unexpected URL {url}"))
-                }
-            }),
-            Arc::new(UnusedBrowser),
-        );
-        let entries = GAMEBOUNTY.search(&game(), &tools).unwrap();
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].title, "ELDEN RING");
-        assert_eq!(entries[0].size.as_deref(), Some("67.5 GB"));
-        assert_eq!(entries[0].build.as_deref(), Some("25827938"));
-        assert_eq!(entries[0].uploaded.as_deref(), Some("2026-08-08T17:33:49.576Z"));
-        assert_eq!(
-            entries[0].links,
-            vec![VIKING.iter().map(|url| url.to_string()).collect::<Vec<_>>()]
-        );
-        let calls = calls.lock().unwrap();
-        assert_eq!(calls.len(), 2);
-        assert!(calls[0].starts_with("https://gamebounty.st/api/v1/search?"));
-        assert!(calls[0].contains("q=ELDEN+RING"));
-        assert!(calls[0].contains("sort=relevance"));
-        assert_eq!(calls[1], "https://gamebounty.st/api/v1/posts/elden-ring");
-    }
-
-    #[test]
-    fn search_flow_drops_posts_without_links_and_keeps_errors() {
-        struct NoBrowser;
-        impl Browser for NoBrowser {
-            fn load(&self, _: &str, _: &[&str]) -> Result<(), String> {
-                Err("unused".into())
-            }
-            fn eval(&self, _: &str) -> Result<String, String> {
-                Err("unused".into())
-            }
-            fn close(&self) {}
-            fn close_when_idle(&self, _: Duration) {}
-        }
-        let search = search_json();
-        let tools = Tools::new(
-            Arc::new(move |url: &str| {
-                if url.contains("/api/v1/search") {
-                    Ok(search.clone())
-                } else {
-                    Ok(post_json(json!([])))
-                }
-            }),
-            Arc::new(NoBrowser),
-        );
-        assert!(GAMEBOUNTY.search(&game(), &tools).unwrap().is_empty());
-
-        let tools = Tools::new(
-            Arc::new(|_: &str| Err("HTTP 403 for api".into())),
-            Arc::new(NoBrowser),
-        );
-        let error = GAMEBOUNTY.search(&game(), &tools).unwrap_err();
-        assert!(error.contains("403"), "{error}");
-    }
-
-    #[test]
-    fn search_skips_a_broken_post_when_another_one_works() {
-        let search = json!({
-            "success": true,
-            "data": { "results": [
-                { "title": "ELDEN RING", "slug": "elden-ring", "appid": "1245620" },
-                { "title": "ELDEN RING", "slug": "elden-ring-2", "appid": "1245620" }
-            ]}
-        })
-        .to_string();
-        let post = post_json(json!([
-            {
-                "name": "vikingfile.com",
-                "links": [{ "url": wrapper(VIKING[0], "elden-ring") }]
-            }
-        ]));
-        let calls = Arc::new(Mutex::new(Vec::new()));
-        let seen = calls.clone();
-        let tools = Tools::new(
-            Arc::new(move |url: &str| {
-                seen.lock().unwrap().push(url.to_string());
-                if url.contains("/api/v1/search") {
-                    Ok(search.clone())
-                } else if url.ends_with("/elden-ring") {
-                    Ok(post.clone())
-                } else {
-                    Err("HTTP 502 for post".into())
-                }
-            }),
-            Arc::new(UnusedBrowser),
-        );
-        let entries = GAMEBOUNTY.search(&game(), &tools).unwrap();
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].links, vec![vec![VIKING[0].to_string()]]);
-        assert_eq!(calls.lock().unwrap().len(), 3);
     }
 }

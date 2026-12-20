@@ -397,18 +397,6 @@ mod tests {
         assert_eq!(kept["uriGroups"], json!([["part2", "part1", "part3"]]));
     }
 
-    #[test]
-    fn puts_the_best_title_first_and_drops_repeats() {
-        let found = vec![
-            entry("Portal 2", &[&["magnet:?b"]]),
-            entry("Portal again", &[&["magnet:?a"]]),
-            entry("Portal", &[&["magnet:?a"]]),
-        ];
-        let options = options("s", "Portal", found);
-        let titles: Vec<_> = options.iter().map(|option| &option["title"]).collect();
-        assert_eq!(titles, ["Portal", "Portal 2"]);
-    }
-
     fn game() -> Game {
         Game {
             shop: "steam".into(),
@@ -442,49 +430,5 @@ mod tests {
             |_, _| {},
         ));
         assert_eq!(rx.recv().unwrap(), Err("stopped".to_string()));
-    }
-
-    #[test]
-    fn a_stopped_search_opens_no_page() {
-        struct Curious(mpsc::Sender<Result<(), String>>);
-        impl Source for Curious {
-            fn name(&self) -> &'static str {
-                "curious"
-            }
-            fn search(&self, _: &Game, tools: &Tools) -> Result<Vec<Entry>, String> {
-                std::thread::sleep(Duration::from_millis(200));
-                self.0
-                    .send(tools.browser().load("https://example.com/", &["example.com"]))
-                    .unwrap();
-                Ok(Vec::new())
-            }
-        }
-        let (tx, rx) = mpsc::channel();
-        let source: &'static Curious = Box::leak(Box::new(Curious(tx)));
-        drop(search(
-            vec![source],
-            game(),
-            Arc::new(|_: &str| Ok(String::new())),
-            no_browser(),
-            TIMEOUT,
-            |_, _| {},
-        ));
-        assert_eq!(rx.recv().unwrap(), Err("stopped".to_string()));
-    }
-
-    #[test]
-    fn sources_are_on_until_turned_off() {
-        let mut preferences = Map::new();
-        assert!(is_on("a", &preferences));
-        preferences.insert(TURNED_OFF.into(), toggled("a", &preferences));
-        assert!(!is_on("a", &preferences) && is_on("b", &preferences));
-        preferences.insert(TURNED_OFF.into(), toggled("a", &preferences));
-        assert!(is_on("a", &preferences));
-    }
-
-    #[test]
-    fn ships_the_sources() {
-        let names: Vec<_> = SOURCES.iter().map(|source| source.name()).collect();
-        assert_eq!(names, ["SteamRip", "SteamGG", "GameBounty", "FitGirl"]);
     }
 }

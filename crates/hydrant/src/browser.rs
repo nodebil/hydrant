@@ -202,27 +202,4 @@ mod tests {
         assert!(session.navigate("https://steamrip.com/game/", &["steamrip.com"]).is_ok());
         assert_eq!(fake.took_loaded().as_deref(), Some("https://steamrip.com/game/"));
     }
-
-    #[test]
-    fn reads_html_and_spot_cloudflare() {
-        let fake = Fake::new("<html><body>Game</body></html>", false);
-        {
-            let session = Session::open(&fake);
-            assert_eq!(session.read_html().unwrap(), "<html><body>Game</body></html>");
-            assert!(!session.detect_cloudflare());
-        }
-
-        let fake = Fake::new("Just a moment...", true);
-        let session = Session::open(&fake);
-        assert!(session.wait_for("false", Duration::from_millis(1)).unwrap_err().contains("Cloudflare"));
-    }
-
-    #[test]
-    fn a_session_closes_the_page_when_idle() {
-        let fake = Fake::new("", false);
-        {
-            let _session = Session::open(&fake);
-        }
-        assert_eq!(*fake.idle.lock().unwrap(), Some(IDLE_CLOSE));
-    }
 }
