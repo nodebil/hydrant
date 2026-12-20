@@ -2,6 +2,7 @@ use serde_json::{Map, Value};
 
 pub mod browser;
 pub mod feed;
+pub mod fitgirl;
 pub mod gamebounty;
 pub mod html;
 pub mod sources;
