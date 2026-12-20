@@ -131,14 +131,15 @@ fn search_url(title: &str) -> String {
         .append_pair("per_page", &SEARCH_PAGE_SIZE.to_string())
         .append_pair("page", "1")
         .append_pair("orderby", "relevance")
-        .append_pair("search", title)
+        .append_pair("search", &titles::search_query(title))
         .append_pair("_fields", "id,link,title");
     url.to_string()
 }
 
 fn feed_url(title: &str) -> String {
     let mut url = Url::parse(&format!("{BASE_URL}/feed/rss/")).expect("SteamGG feed URL");
-    url.query_pairs_mut().append_pair("s", title);
+    url.query_pairs_mut()
+        .append_pair("s", &titles::search_query(title));
     url.to_string()
 }
 
@@ -531,7 +532,7 @@ mod tests {
         assert_eq!(calls.len(), 2);
         assert!(calls[0].starts_with("https://steamgg.net/wp-json/wp/v2/posts?"));
         assert!(calls[0].contains("orderby=relevance"));
-        assert!(calls[0].contains("search=ELDEN+RING"));
+        assert!(calls[0].contains("search=elden+ring"));
         assert_eq!(calls[1], GAME_URL);
     }
 
@@ -556,7 +557,7 @@ mod tests {
         assert_eq!(entries[0].build.as_deref(), Some("23850278"));
         let calls = calls.lock().unwrap();
         assert_eq!(calls.len(), 3);
-        assert!(calls[1].starts_with("https://steamgg.net/feed/rss/?s=ELDEN+RING"));
+        assert!(calls[1].starts_with("https://steamgg.net/feed/rss/?s=elden+ring"));
         assert_eq!(calls[2], GAME_URL);
     }
 
@@ -627,5 +628,24 @@ mod tests {
         let entries = STEAMGG.search(&game(), &tools).unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].title, "Elden Ring Deluxe Edition Free Download");
+    }
+
+    #[test]
+    fn searches_the_last_of_us_without_trademark_symbols() {
+        let wanted = "The Last of Us™ Part I";
+        assert!(search_url(wanted).contains("search=last+us+part+i"));
+        assert!(feed_url(wanted).ends_with("?s=last+us+part+i"));
+        assert!(to_hit(
+            "The Last of Us Part I Free Download [v1.1.5.0/Build-18995818]",
+            "https://steamgg.net/the-last-of-us-part-i/",
+            wanted
+        )
+        .is_some());
+        assert!(to_hit(
+            "The Last of Us Part II Remastered Free Download [v1.6/Build-19297819]",
+            "https://steamgg.net/the-last-of-us-part-ii-remastered/",
+            wanted
+        )
+        .is_none());
     }
 }

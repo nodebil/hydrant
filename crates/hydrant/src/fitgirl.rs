@@ -198,7 +198,7 @@ fn parse_hit(value: &Value) -> Option<Hit> {
 
 fn search_queries(title: &str) -> Vec<String> {
     let mut queries = Vec::new();
-    let normalized = titles::normalized(title);
+    let normalized = titles::search_query(title);
     for query in [
         normalized.clone(),
         title.trim().to_string(),
@@ -695,6 +695,17 @@ mod tests {
             "ELDEN RING NIGHTREIGN: Deluxe Edition, v1.03/v1.03.1 + 5 DLCs/Bonuses",
             "elden-ring-nightreign"
         ));
+        assert!(matches_title(
+            "The Last of Us™ Part I",
+            "The Last of Us: Part I &#8211; Digital Deluxe Edition &#8211; v1.1.3 + 2 DLCs + Bonus Content",
+            "the-last-of-us-part-1"
+        ));
+        assert!(!matches_title(
+            "The Last of Us™ Part I",
+            "The Last of Us: Part II &#8211; Remastered, v1.0.10402.1014 + DLC + Bonus OST",
+            "the-last-of-us-part-2-remastered"
+        ));
+        assert_eq!(search_queries("The Last of Us™ Part I")[0], "last us part i");
         assert!(!matches_title(
             "The Witcher 3: Wild Hunt",
             "The Witcher 3: Wild Hunt &#8211; Patch from v1.21 to v1.22",
