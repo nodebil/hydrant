@@ -316,6 +316,17 @@ fn range_served(response: &Response, start: u64, end: u64) -> Option<(u64, u64)>
         actual_end.parse().ok()?,
         total.parse().ok()?,
     );
+    // some hosts name the file's end but send exactly the bytes asked for
+    let asked_end = end.min(total.saturating_sub(1));
+    let actual_end = if start <= asked_end
+        && actual_end > asked_end
+        && header(response, "content-length").and_then(|l| l.parse::<u64>().ok())
+            == Some(asked_end + 1 - start)
+    {
+        asked_end
+    } else {
+        actual_end
+    };
     let encoding = header(response, "content-encoding").map(str::to_lowercase);
     if actual_start != start
         || actual_end < start
@@ -379,6 +390,20 @@ fn same_resource(tag: &str, response: &Response) -> bool {
     } else {
         strong_validator(response).as_deref() == Some(tag)
     }
+}
+
+/// The parts of an answer that decide whether it is the expected file, for the log.
+fn describe(response: &Response) -> String {
+    let h = |name| header(response, name).unwrap_or("-");
+    format!(
+        "HTTP {}, content-range {}, length {}, etag {}, last-modified {}, type {}",
+        response.status().as_u16(),
+        h("content-range"),
+        h("content-length"),
+        h("etag"),
+        h("last-modified"),
+        h("content-type"),
+    )
 }
 
 fn is_html(response: &Response) -> bool {
