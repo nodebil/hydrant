@@ -83,7 +83,6 @@ jobs:
     outputs:
       code: ${{ steps.files.outputs.code }}
       web: ${{ steps.files.outputs.web }}
-      save_stats: ${{ steps.files.outputs.save_stats }}
     steps:
       - name: List the changed files
         id: files
@@ -120,17 +119,11 @@ jobs:
           else
             web=true
           fi
-          if [ -n "$files" ] && ! grep -qE '^(crates/hydra-save-stats/|Cargo\.toml$|Cargo\.lock$|\.github/workflows/build\.yml$)' <<< "$files"; then
-            save_stats=false
-          else
-            save_stats=true
-          fi
           {
             echo "code=$code"
             echo "web=$web"
-            echo "save_stats=$save_stats"
           } >> "$GITHUB_OUTPUT"
-          echo "Something to build: $code; the web app: $web; save-stats schemas: $save_stats"
+          echo "Something to build: $code; the web app: $web"
 
   # rustfmt and clippy; Hydra has no tests. A release skips it: its commit was
   # linted on main.
@@ -177,13 +170,6 @@ jobs:
 
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets
-
-      # On pull requests, only run the schemas pass when hydra-save-stats or
-      # dependencies changed; always run on main/manual runs to catch new
-      # warnings from floating stable Clippy releases.
-      - name: Clippy (save-stats schemas)
-        if: github.event_name != 'pull_request' || needs.changes.outputs.save_stats == 'true'
-        run: cargo clippy --locked -p hydra-save-stats --features schemas --all-targets
 
   windows:
     name: Windows zip
@@ -619,6 +605,7 @@ jobs:
           BUILD_FLAVOR: ${{ inputs.full-release && 'release' || 'production' }}
           BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
           COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           GITHUB_ACTOR_ID: ${{ github.actor_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: bash tools/package/publish-builds.sh "$RUNNER_TEMP/hydra-packages"
