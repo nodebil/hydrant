@@ -72,6 +72,16 @@ pub(crate) fn queue() -> &'static tokio::sync::Mutex<()> {
     QUEUE.get_or_init(|| tokio::sync::Mutex::new(()))
 }
 
+/// The title and first words of the page, for the log.
+pub(crate) async fn shown_page(browser: &dyn Browser) -> String {
+    let script = r#"[location.host, document.title, (document.body ? document.body.innerText : "").replace(/\s+/g, " ").slice(0, 200)].join(" | ")"#;
+    let read = tokio::time::timeout(Duration::from_secs(3), browser.eval(script.into())).await;
+    match read {
+        Ok(Ok(Ok(json))) => json,
+        _ => "nothing, it doesn't answer".into(),
+    }
+}
+
 pub fn is_supported_host(url: &str) -> bool {
     let Ok(parsed) = reqwest::Url::parse(url) else {
         return false;

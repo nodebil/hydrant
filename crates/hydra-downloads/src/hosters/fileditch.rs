@@ -105,7 +105,9 @@ async fn received<T>(receiver: oneshot::Receiver<T>, deadline: Instant) -> DlRes
     }
 }
 
-async fn wait_for_page(browser: &dyn Browser, deadline: Instant) -> DlResult<()> {
+/// Waits for the file page. Some hosts redirect to the uploader only after
+/// their bot check: that address is returned instead.
+async fn wait_for_page(browser: &dyn Browser, deadline: Instant) -> DlResult<Option<String>> {
     while Instant::now() < deadline {
         match received(browser.eval(PAGE_READY_SCRIPT.to_string()), deadline).await {
             Ok(Ok(json)) => {
@@ -114,11 +116,16 @@ async fn wait_for_page(browser: &dyn Browser, deadline: Instant) -> DlResult<()>
                     .and_then(|value| value.as_bool())
                     == Some(true)
                 {
-                    return Ok(());
+                    return Ok(None);
                 }
             }
             Ok(Err(_)) => {}
             Err(_) => break,
+        }
+        if let Some(current) = read_location(browser, deadline).await
+            && !is_host(&current)
+        {
+            return Ok(Some(current));
         }
         tokio::time::sleep(PAGE_POLL_INTERVAL).await;
     }
@@ -201,25 +208,31 @@ async fn resolve(browser: &dyn Browser, uri: &str) -> DlResult<String> {
 
     // Hotlink-protected uploads redirect to the posting site; retry from
     // there with that origin as the referer.
-    if let Some(current) = read_location(browser, deadline).await
-        && !is_host(&current)
-    {
-        let Some(origin) = uploader_origin(&current) else {
+    let mut left = wait_for_page(browser, deadline).await;
+    if let Ok(Some(current)) = &left {
+        let Some(origin) = uploader_origin(current) else {
+            log::error!("[Fileditch] The page could not be opened.");
             return Err(unavailable());
         };
         log::info!("[Fileditch] Retrying with the uploader referer: {origin}");
         received(browser.load_with_origin_referer(page_url), deadline)
             .await?
             .map_err(|_| unavailable())?;
-        if !wait_for_file_host(browser, deadline).await {
+        if wait_for_file_host(browser, deadline).await {
+            left = wait_for_page(browser, deadline).await;
+        }
+    }
+    match left {
+        Ok(None) => {}
+        Ok(Some(_)) => {
             log::error!("[Fileditch] Still redirected away from the file page.");
             return Err(unavailable());
         }
-    }
-
-    if wait_for_page(browser, deadline).await.is_err() {
-        log::error!("[Fileditch] Page did not become readable.");
-        return Err(unavailable());
+        Err(error) => {
+            let shown = fuckingfast::shown_page(browser).await;
+            log::error!("[Fileditch] Page did not become readable. It shows: {shown}");
+            return Err(error);
+        }
     }
     let html = match read_html(browser, deadline).await {
         Ok(html) => html,
