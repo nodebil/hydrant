@@ -40,12 +40,24 @@ pub fn similarity(wanted: &str, found: &str) -> f32 {
     if matches!(years, (Some(a), Some(b)) if a != b) {
         return 0.0;
     }
+    // "Modern Warfare 2 (2009)" isn't "Modern Warfare II".
+    let as_written = years.0.is_some() != years.1.is_some();
+    let words = |title| -> Vec<String> {
+        let numeral = if as_written { |word| word } else { numeral };
+        tokens(title).into_iter().map(numeral).collect()
+    };
     let (wanted, found) = (words(wanted), words(found));
+    let same_letters = wanted.concat() == found.concat();
+    let (wanted, found): (BTreeSet<_>, BTreeSet<_>) =
+        (wanted.into_iter().collect(), found.into_iter().collect());
     let numbers = |words: &BTreeSet<String>| -> Vec<String> {
         words.iter().filter(|w| is_number(w)).cloned().collect()
     };
     if wanted.is_empty() || found.is_empty() || numbers(&wanted) != numbers(&found) {
         return 0.0;
+    }
+    if same_letters {
+        return 1.0;
     }
     let shared = wanted.intersection(&found).count() as f32;
     shared * shared / (wanted.len() * found.len()) as f32
@@ -141,8 +153,20 @@ fn tokens(title: &str) -> Vec<String> {
     tokens
 }
 
-fn words(title: &str) -> BTreeSet<String> {
-    tokens(title).into_iter().collect()
+fn numeral(word: String) -> String {
+    let number = match word.as_str() {
+        "i" => "1",
+        "ii" => "2",
+        "iii" => "3",
+        "iv" => "4",
+        "v" => "5",
+        "vi" => "6",
+        "vii" => "7",
+        "viii" => "8",
+        "ix" => "9",
+        _ => return word,
+    };
+    number.to_string()
 }
 
 #[cfg(test)]
@@ -164,6 +188,9 @@ mod tests {
             ("Warhammer 40,000: Darktide", "Warhammer 40000 Darktide"),
             ("Cyberpunk 2077", "Cyberpunk 2077 v2.31"),
             ("The Last of Us™ Part I", "The Last of Us Part I"),
+            ("Final Fantasy VII", "Final Fantasy 7"),
+            ("Marvel's Spider-Man 2", "Marvels Spiderman 2"),
+            ("Darksiders II", "Dark Siders 2"),
         ] {
             assert_eq!(similarity(wanted, found), 1.0, "{wanted} / {found}");
         }
@@ -175,6 +202,10 @@ mod tests {
             ("Portal", "Portal 2"),
             ("Cyberpunk 2077", "Cyberpunk"),
             ("DOOM (2016)", "DOOM (1993)"),
+            ("Mega Man X", "Mega Man 10"),
+            ("Modern Warfare II", "Modern Warfare 2 (2009)"),
+            ("The Last of Us Part I", "The Last of Us Part II"),
+            ("Ys I", "Ys I II"),
             ("Hades", "Stardew Valley"),
             ("Hades", ""),
             ("The Ultimate", "The Ultimate"),
