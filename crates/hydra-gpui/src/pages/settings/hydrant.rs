@@ -223,6 +223,17 @@ impl SettingsPage {
                     .children(keybind_rows)
                     .child(
                         div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(12.))
+                            .h(px(32.))
+                            .text_color(hex(theme::BODY))
+                            .child(tr("hydrant.keybind_sidebar_pages"))
+                            .child(div().font_weight(FontWeight::BOLD).child("Ctrl + 1, 2, 3…")),
+                    )
+                    .child(
+                        div()
                             .text_size(px(theme::SMALL_SIZE))
                             .text_color(hex(theme::MUTED))
                             .child(tr("hydrant.keybind_hint")),

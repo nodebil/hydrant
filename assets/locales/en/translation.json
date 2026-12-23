@@ -1413,6 +1413,8 @@
     "live_again": "Search again",
     "keybinds": "Keybinds",
     "keybind_focus_search": "Focus the search bar",
+    "keybind_close_app": "Close Hydrant",
+    "keybind_sidebar_pages": "Open the sidebar pages, top to bottom",
     "keybind_recording": "Press keys…",
     "keybind_reset": "Reset",
     "keybind_hint": "Click a shortcut, then press the new keys. Esc cancels.",

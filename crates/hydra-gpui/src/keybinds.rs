@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
-use gpui::{App, KeybindingKeystroke, Keystroke, Modifiers, Subscription};
+use gpui::{App, KeybindingKeystroke, Keystroke, Modifiers, Subscription, Window};
 use serde_json::{Map, Value, json};
 
 use crate::services::prefs;
@@ -17,26 +17,30 @@ pub const PREF: &str = "hydrantKeybinds";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     FocusSearch,
+    CloseApp,
 }
 
 impl Action {
-    pub const ALL: [Action; 1] = [Action::FocusSearch];
+    pub const ALL: [Action; 2] = [Action::FocusSearch, Action::CloseApp];
 
     pub fn id(self) -> &'static str {
         match self {
             Action::FocusSearch => "focus_search",
+            Action::CloseApp => "close_app",
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
             Action::FocusSearch => "hydrant.keybind_focus_search",
+            Action::CloseApp => "hydrant.keybind_close_app",
         }
     }
 
     pub fn default_keys(self) -> &'static str {
         match self {
             Action::FocusSearch => "ctrl-k",
+            Action::CloseApp => "ctrl-w",
         }
     }
 }
@@ -374,6 +378,25 @@ static CACHE: RwLock<Option<(u64, Arc<Vec<(Action, KeybindingKeystroke)>>)>> = R
 static RECORDING: AtomicBool = AtomicBool::new(false);
 thread_local! {
     static SUBSCRIPTION: RefCell<Option<Subscription>> = const { RefCell::new(None) };
+    static SIDEBAR_PAGES: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The sidebar lists its pages again on every draw, so Ctrl+1, 2, 3... always
+/// match what it shows.
+pub fn clear_sidebar_pages() {
+    SIDEBAR_PAGES.with(|pages| pages.borrow_mut().clear());
+}
+
+pub fn add_sidebar_page(path: &'static str) {
+    SIDEBAR_PAGES.with(|pages| pages.borrow_mut().push(path));
+}
+
+fn sidebar_page(keystroke: &Keystroke) -> Option<&'static str> {
+    if keystroke.modifiers != Modifiers::control() {
+        return None;
+    }
+    let number: usize = keystroke.key.parse().ok()?;
+    SIDEBAR_PAGES.with(|pages| pages.borrow().get(number.checked_sub(1)?).copied())
 }
 
 /// While a shortcut is being recorded in settings its action stays off, and
@@ -405,6 +428,10 @@ fn configured() -> Arc<Vec<(Action, KeybindingKeystroke)>> {
     bindings
 }
 
+fn in_main_window(window: &Window, cx: &App) -> bool {
+    crate::shell::main_window(cx) == Some(window.window_handle())
+}
+
 pub fn install(cx: &mut App) {
     let subscription = cx.intercept_keystrokes(|event, window, cx| {
         if RECORDING.load(Ordering::Relaxed) {
@@ -420,8 +447,23 @@ pub fn install(cx: &mut App) {
                         cx.stop_propagation();
                     }
                 }
+                Action::CloseApp => {
+                    if in_main_window(window, cx) {
+                        cx.stop_propagation();
+                        if crate::services::main_window::on_close(window, cx) {
+                            window.remove_window();
+                        }
+                    }
+                }
             }
-            break;
+            return;
+        }
+        if let Some(path) = sidebar_page(&event.keystroke)
+            && in_main_window(window, cx)
+            && !crate::components::context_menu::under_modal(cx)
+        {
+            cx.stop_propagation();
+            crate::shell::navigate(path, cx);
         }
     });
     SUBSCRIPTION.with(|slot| *slot.borrow_mut() = Some(subscription));
@@ -461,6 +503,11 @@ mod tests {
         assert_eq!(
             validate(Action::FocusSearch, "ctrl-k", &default),
             Ok("ctrl-k".to_string())
+        );
+
+        assert_eq!(
+            validate(Action::FocusSearch, "ctrl-w", &default),
+            Err(Invalid::Duplicate(Action::CloseApp))
         );
 
         let alt_f = parse_shortcut("alt-f").unwrap();
