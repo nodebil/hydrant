@@ -275,7 +275,7 @@ fn parse_search(html: &str, requested_title: &str, page_url: &str) -> Result<Vec
 }
 
 fn find_info_list(document: &Document) -> Option<NodeRef<'_>> {
-    for heading in document.select("h4").iter() {
+    for heading in document.select("h1, h2, h3, h4, h5, h6").iter() {
         if collapse(&heading.text()).to_uppercase() == "GAME INFO" {
             return heading
                 .nodes()
@@ -772,7 +772,7 @@ const MULTIPART_HTML: &str = r#"<html><head><title>Game</title></head><body><art
 
 const MEGADB_HTML: &str = r#"<html><head><title>FTL</title></head><body><article id="the-post">
 <h1 class="post-title entry-title">FTL Free Download</h1>
-<h4>GAME INFO</h4><div><ul>
+<h3>GAME INFO</h3><div><ul>
   <li><strong>Game Size: </strong>418.17 MB</li>
   <li><strong>Version</strong>: Build 10602756</li>
 </ul></div>
