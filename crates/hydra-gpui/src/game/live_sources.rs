@@ -17,6 +17,7 @@ use super::download_flow::{repack_row, repack_text};
 use crate::app::{tr, tr_with};
 use crate::assets::icon;
 use crate::components::focus::keyboard_button;
+use crate::components::skeleton::skeleton;
 use crate::components::{ButtonTheme, button};
 use crate::services::{features, prefs};
 use crate::theme::{self, Tween, ease, hex, white};
@@ -293,7 +294,6 @@ impl GamePage {
             let quiet = live.found.is_empty() && live.failed.is_empty();
             let empty = !busy && quiet && live.unsupported.is_empty();
             let notes = [
-                names("hydrant.live_searching", &live.searching),
                 names("hydrant.live_failed", &live.failed),
                 names("hydrant.live_unsupported", &live.unsupported),
                 empty.then(|| tr("hydrant.live_empty")),
@@ -303,6 +303,11 @@ impl GamePage {
                 .iter()
                 .enumerate()
                 .map(|(i, option)| result_row(i, option, cx))
+                .collect();
+            let placeholders: Vec<_> = live
+                .searching
+                .iter()
+                .map(|name| placeholder_row(name, live.started))
                 .collect();
             let again = if busy {
                 button("live-sources-stop", ButtonTheme::Outline)
@@ -334,6 +339,7 @@ impl GamePage {
                         .child(tr("hydrant.live_description")),
                 )
                 .children(rows)
+                .children(placeholders)
                 .children(notes.into_iter().flatten().map(|note| div().child(note)))
                 .child(div().flex().child(again))
         });
@@ -407,6 +413,38 @@ fn result_row(index: usize, option: &Value, cx: &mut Context<GamePage>) -> AnyEl
                 .text_color(hex(theme::BODY))
                 .map(|d| repack_text(d, true))
                 .child(info),
+        )
+        .into_any_element()
+}
+
+/// As tall as a [`result_row`], so the list doesn't jump when it answers.
+fn placeholder_row(name: &'static str, started: Instant) -> AnyElement {
+    div()
+        .rounded(px(8.))
+        .bg(hex(theme::DARK_BACKGROUND))
+        .p(px(16.))
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(
+            div()
+                .text_size(px(theme::BUTTON_SIZE))
+                .relative()
+                .child("\u{a0}")
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .flex()
+                        .items_center()
+                        .child(skeleton(Some(240.), 14., 4., started, hex(0x2a2a2a))),
+                ),
+        )
+        .child(
+            div()
+                .text_size(px(theme::SMALL_SIZE))
+                .text_color(hex(theme::BODY))
+                .child(tr_with("hydrant.live_searching", &[("names", name.into())])),
         )
         .into_any_element()
 }
