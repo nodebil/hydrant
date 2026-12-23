@@ -36,7 +36,7 @@ pub const TIMEOUT: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug)]
 pub struct Game {
-    /// "steam", "epic" or "launchbox"
+    /// "steam" or "epic"
     pub shop: String,
     pub object_id: String,
     pub title: String,

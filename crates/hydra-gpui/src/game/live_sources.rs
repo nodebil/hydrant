@@ -98,7 +98,7 @@ fn turned_on() -> Vec<&'static dyn sources::Source> {
 }
 
 fn available(shop: &str, cache: &Cell<Option<(u64, bool)>>) -> bool {
-    if shop == "custom" {
+    if matches!(shop, "custom" | "launchbox") {
         return false;
     }
     let revision = prefs::revision();
