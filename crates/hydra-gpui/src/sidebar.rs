@@ -1247,6 +1247,7 @@ impl Sidebar {
                 .text_color(menu_icon_color(route == page))
                 .into_any_element()
         };
+        crate::keybinds::clear_sidebar_pages();
         let entry = |id: &'static str,
                      glyph: gpui::AnyElement,
                      label: SharedString,
@@ -1254,6 +1255,7 @@ impl Sidebar {
                      page: RouteName,
                      flash: f32,
                      cx: &mut Context<Self>| {
+            crate::keybinds::add_sidebar_page(path);
             menu_item(id, glyph, label, route == page, flash)
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(NavEvent::Navigate(path.into()))))
         };
