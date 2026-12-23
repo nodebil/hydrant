@@ -14,7 +14,8 @@
 //! [`Tools::browser`] is a hidden page only for sources that need it: it opens
 //! on the first navigate and closes itself after an idle while. Results are
 //! sorted by how well their title fits the game; [`titles::similarity`] tells
-//! a source the same.
+//! a source the same. The list then shows the newest of all sources first, so
+//! fill in [`Entry::build`] and [`Entry::uploaded`] when the site has them.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};

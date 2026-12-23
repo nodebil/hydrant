@@ -1383,6 +1383,8 @@
     "fast_downloads": "Use Hydrant's downloader",
     "fast_downloads_hint": "Turn off to use Hydra's original one. Applies from the next download on.",
     "steam_info": "Show Steam reviews, player count and store link on game pages",
+    "steam_builds": "Sort Hydrant sources with Steam's patch notes (recommended)",
+    "steam_builds_hint": "Steam knows which build a version is, so the newest download lands on top more often.",
     "hide_leaderboards": "Hide the Leaderboards tab",
     "hide_ranking_card": "Hide the ranking card on game pages",
     "hide_feedback": "Hide the Send feedback button",

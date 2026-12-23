@@ -9,7 +9,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Transformation, canvas, div, prelude::*, px, radians, svg,
 };
 use hydra_core::repacks;
-use hydrant::sources;
+use hydrant::{sources, steam};
 use serde_json::Value;
 
 use super::GamePage;
@@ -37,6 +37,7 @@ pub(super) struct LiveSources {
     failed: Vec<&'static str>,
     unsupported: Vec<&'static str>,
     found: Vec<Value>,
+    builds: hydrant::ranking::Builds,
 }
 
 impl Default for LiveSources {
@@ -53,6 +54,7 @@ impl Default for LiveSources {
             failed: Vec::new(),
             unsupported: Vec::new(),
             found: Vec::new(),
+            builds: Default::default(),
         }
     }
 }
@@ -76,6 +78,7 @@ impl LiveSources {
                     self.unsupported.push(name);
                 }
                 self.found.extend(options);
+                hydrant::ranking::newest_first(&mut self.found, &self.builds);
             }
         }
     }
@@ -203,7 +206,42 @@ impl GamePage {
                 });
             },
         ));
+        self.search_steam_builds(cx);
         cx.notify();
+    }
+
+    fn search_steam_builds(&mut self, cx: &mut Context<Self>) {
+        self.live_sources.builds.clear();
+        if self.route.shop != "steam" || !prefs::tweak_on(hydrant::Tweak::SteamBuilds) {
+            return;
+        }
+        let Ok(app_id) = self.route.object_id.parse() else {
+            return;
+        };
+        let generation = self.live_sources.generation;
+        let weak = cx.entity().downgrade();
+        std::thread::spawn(move || {
+            let answer = fetch(&steam::patch_notes_url(app_id))
+                .and_then(|body| serde_json::from_str(&body).map_err(|error| error.to_string()));
+            let builds = match answer {
+                Ok(body) => steam::parse_builds(&body),
+                Err(error) => {
+                    log::warn!("[Hydrant] Steam's builds didn't load: {error}");
+                    return;
+                }
+            };
+            log::info!("[Hydrant] Steam named {} versions' builds", builds.len());
+            ui_thread::invoke(move |cx| {
+                let _ = weak.update(cx, |page, cx| {
+                    let live = &mut page.live_sources;
+                    if live.generation == generation {
+                        live.builds = builds;
+                        hydrant::ranking::newest_first(&mut live.found, &live.builds);
+                        cx.notify();
+                    }
+                });
+            });
+        });
     }
 
     pub(super) fn render_live_sources(

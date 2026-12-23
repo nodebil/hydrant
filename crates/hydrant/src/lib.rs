@@ -5,6 +5,7 @@ pub mod feed;
 pub mod fitgirl;
 pub mod gamebounty;
 pub mod html;
+pub mod ranking;
 pub mod sources;
 pub mod steam;
 pub mod steamgg;
@@ -19,15 +20,17 @@ pub const DATA_FOLDER: &str = "hydrant";
 pub enum Tweak {
     FastDownloads,
     SteamInfo,
+    SteamBuilds,
     HideLeaderboards,
     HideRankingCard,
     HideFeedback,
 }
 
 impl Tweak {
-    pub const ALL: [Tweak; 5] = [
+    pub const ALL: [Tweak; 6] = [
         Tweak::FastDownloads,
         Tweak::SteamInfo,
+        Tweak::SteamBuilds,
         Tweak::HideLeaderboards,
         Tweak::HideRankingCard,
         Tweak::HideFeedback,
@@ -37,6 +40,7 @@ impl Tweak {
         match self {
             Tweak::FastDownloads => "hydrantFastDownloads",
             Tweak::SteamInfo => "hydrantSteamInfo",
+            Tweak::SteamBuilds => "hydrantSteamBuilds",
             Tweak::HideLeaderboards => "hydrantHideLeaderboards",
             Tweak::HideRankingCard => "hydrantHideRankingCard",
             Tweak::HideFeedback => "hydrantHideFeedback",
@@ -47,6 +51,7 @@ impl Tweak {
         match self {
             Tweak::FastDownloads => "hydrant.fast_downloads",
             Tweak::SteamInfo => "hydrant.steam_info",
+            Tweak::SteamBuilds => "hydrant.steam_builds",
             Tweak::HideLeaderboards => "hydrant.hide_leaderboards",
             Tweak::HideRankingCard => "hydrant.hide_ranking_card",
             Tweak::HideFeedback => "hydrant.hide_feedback",
@@ -57,6 +62,7 @@ impl Tweak {
     pub fn hint(self) -> Option<&'static str> {
         match self {
             Tweak::FastDownloads => Some("hydrant.fast_downloads_hint"),
+            Tweak::SteamBuilds => Some("hydrant.steam_builds_hint"),
             _ => None,
         }
     }

@@ -1,4 +1,10 @@
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use regex::Regex;
 use serde_json::{Value, json};
+
+use crate::ranking::{Builds, parse_version};
 
 pub const REVIEWS_URL: &str = "https://api.steampowered.com/IUserReviewsService/GetAppReviews/v1/";
 pub const PLAYERS_URL: &str =
@@ -8,6 +14,40 @@ const PAGE_SIZE: u32 = 10;
 
 pub fn store_url(app_id: u64) -> String {
     format!("https://store.steampowered.com/app/{app_id}/")
+}
+
+pub fn patch_notes_url(app_id: u64) -> String {
+    format!(
+        "https://store.steampowered.com/events/ajaxgetpartnereventspageable/\
+         ?clan_accountid=0&appid={app_id}&offset=0&count=100&l=english"
+    )
+}
+
+/// The build each version came out with, from the patch notes that name both.
+pub fn parse_builds(body: &Value) -> Builds {
+    static VERSION: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\d+(?:\.\d+)+").expect("version pattern"));
+    let mut builds: Builds = HashMap::new();
+    for event in body["events"].as_array().into_iter().flatten() {
+        let title = event["event_name"].as_str().unwrap_or_default();
+        // "1.2 Update Fixes v1.2.4.0" is about 1.2.4.0.
+        let longest = VERSION
+            .find_iter(title)
+            .map(|found| found.as_str())
+            .min_by_key(|found| std::cmp::Reverse(found.len()));
+        // An anniversary post names an old version next to the current build.
+        if title.to_lowercase().contains("anniversary") {
+            continue;
+        }
+        if let (Some(version), Some(build)) = (
+            longest.and_then(parse_version),
+            event["build_id"].as_u64().filter(|build| *build > 0),
+        ) {
+            let first = builds.entry(version).or_insert(build);
+            *first = build.min(*first);
+        }
+    }
+    builds
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -217,6 +257,30 @@ mod tests {
             Some(Page::default())
         );
         assert_eq!(parse_reviews(&json!({})), None);
+    }
+
+    #[test]
+    fn reads_which_build_a_version_came_out_with() {
+        let event = |build: Value, title: &str| json!({ "build_id": build, "event_name": title });
+        let body = json!({ "events": [
+            event(json!(24656030), "Satisfactory 1.0 - 2nd Anniversary!"),
+            event(json!(24656030), "1.2 Update Fixes v1.2.4.0"),
+            event(json!(23300430), "Satisfactory 1.2 Update out now!"),
+            event(json!(22365252), "Update 1.2 is out now on Experimental!"),
+            event(json!(14198126), "1.6.7 -- Fixes a bug in 1.6.6"),
+            event(json!(null), "1.6.8 Update"),
+            event(json!(0), "1.6.9 Update Now Available"),
+            event(json!(7), "PC Hotfix"),
+        ]});
+        assert_eq!(
+            parse_builds(&body),
+            HashMap::from([
+                (vec![1, 2, 4], 24656030),
+                (vec![1, 2], 22365252),
+                (vec![1, 6, 7], 14198126),
+            ])
+        );
+        assert_eq!(parse_builds(&json!({})), HashMap::new());
     }
 
     #[test]
