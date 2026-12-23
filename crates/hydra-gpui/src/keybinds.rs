@@ -191,27 +191,13 @@ fn is_reserved(keystroke: &Keystroke) -> bool {
 /// or a key without a primary modifier.
 pub fn shortcut_from_key(key: &str, modifiers: Modifiers) -> Option<String> {
     let key = key.to_ascii_lowercase();
-    if key.is_empty() || is_modifier_key(&key) || !has_primary_modifier(&modifiers) {
-        return None;
-    }
-    let mut parts = Vec::new();
-    if modifiers.control {
-        parts.push("ctrl");
-    }
-    if modifiers.alt {
-        parts.push("alt");
-    }
-    if modifiers.shift {
-        parts.push("shift");
-    }
-    if modifiers.function {
-        parts.push("fn");
-    }
-    if modifiers.platform {
-        parts.push("cmd");
-    }
-    parts.push(&key);
-    canonical_shortcut(&parts.join("-"))
+    (!key.is_empty() && !is_modifier_key(&key) && has_primary_modifier(&modifiers)).then(|| {
+        serialize(&Keystroke {
+            modifiers,
+            key,
+            key_char: None,
+        })
+    })
 }
 
 /// A shortcut's display label: `Ctrl + K`.

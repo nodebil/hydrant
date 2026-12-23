@@ -236,9 +236,9 @@ impl HttpDownloader {
                 )),
             );
         }
-        finish_sparse(&file);
         // closed first: closing can still change the times a receipt records
         drop(file);
+        finish_sparse(&path);
         if let Some(hook) = before_complete
             && let Err(error) = hook(&path)
         {
@@ -991,8 +991,10 @@ fn open_for_ranges(path: &Path) -> std::io::Result<(File, bool)> {
 
 /// A whole file needs no sparse flag, and Windows does not mount an ISO that
 /// has one.
-fn finish_sparse(file: &File) {
-    let _ = set_sparse(file, false);
+pub(super) fn finish_sparse(path: &Path) {
+    if let Ok(file) = OpenOptions::new().write(true).open(path) {
+        let _ = set_sparse(&file, false);
+    }
 }
 
 #[cfg(windows)]

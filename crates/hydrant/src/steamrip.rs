@@ -5,6 +5,7 @@
 use std::collections::HashSet;
 use std::fmt;
 use std::sync::LazyLock;
+use std::time::{Duration, Instant};
 
 use dom_query::{Document, NodeRef};
 use regex::Regex;
@@ -12,13 +13,16 @@ use serde_json::Value;
 use url::Url;
 
 use crate::browser::{self, Session};
+use crate::hosts;
 use crate::html;
-use crate::sources::{Entry, Game, Source, Tools};
+use crate::json;
+use crate::sources::{self, Entry, Game, Source, Tools, read_each};
 use crate::titles;
 
 const HOST: &str = "steamrip.com";
 const BASE_URL: &str = "https://steamrip.com";
 const PAGE_ATTEMPTS: usize = 2;
+const CHALLENGE_WAIT: Duration = Duration::from_secs(15);
 const API_PAGE_SIZE: usize = 20;
 const API_MATCH_LIMIT: usize = 10;
 const API_FIELDS: &str = "id,link,title,content,acf,modified_gmt,modified";
@@ -27,42 +31,8 @@ static BLOCKED_TEXT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)just a moment|checking your browser|verify you are human|attention required|you have been blocked|403 forbidden|error code: 10\d\d|too many requests")
         .expect("blocked page pattern")
 });
-static FREE_DOWNLOAD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\s*free download\b.*$").expect("free download suffix"));
 static STEAMRIP_SUFFIX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\s*[-–—|:]\s*steamrip\s*$").expect("SteamRIP suffix"));
-static PART_FILE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^(.*?)\.part(\d+)\.(rar|zip|7z)$").expect("part file pattern")
-});
-
-struct Hoster {
-    id: &'static str,
-    hosts: &'static [&'static str],
-}
-
-const HOSTERS: [Hoster; 4] = [
-    Hoster {
-        id: "gofile",
-        hosts: &["gofile.io"],
-    },
-    Hoster {
-        id: "buzzheavier",
-        hosts: &["buzzheavier.com", "bzzhr.to", "bzzhr.co"],
-    },
-    Hoster {
-        id: "fileditch",
-        hosts: &[
-            "fileditchfiles.st",
-            "itsfileditchfiles.st",
-            "fileditchfiles.me",
-            "fileditch.com",
-        ],
-    },
-    Hoster {
-        id: "megadb",
-        hosts: &["megadb.net"],
-    },
-];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum PageError {
@@ -130,12 +100,8 @@ impl Source for SteamRip {
     }
 
     fn search(&self, game: &Game, tools: &Tools) -> Result<Vec<Entry>, String> {
-        let expected_app_id = if game.shop == "steam" {
-            game.object_id.parse::<u64>().ok()
-        } else {
-            None
-        };
-        match search_api(tools, game, expected_app_id) {
+        let app_id = game.steam_app_id();
+        match search_api(tools, game, app_id) {
             Ok(entries) => return Ok(entries),
             Err(error) if error == "stopped" => return Err(error),
             Err(error) => log::warn!("[Hydrant] SteamRip API failed: {error}"),
@@ -145,46 +111,30 @@ impl Source for SteamRip {
             parse_search(html, &game.title, &page_url)
         })
         .map_err(|error| error.to_string())?;
-        let mut entries = Vec::new();
-        let mut first_error: Option<String> = None;
-        for hit in hits {
-            let info = match read_parsed_page(tools, &hit.url, "scrape", |html| {
-                parse_game(html, &hit.url, expected_app_id)
-            }) {
-                Ok(info) => info,
-                Err(error) => {
-                    log::warn!("[Hydrant] SteamRip skipping {}: {error}", hit.url);
-                    first_error.get_or_insert_with(|| error.to_string());
-                    continue;
-                }
-            };
-            if info.links.is_empty() {
-                continue;
-            }
-            entries.push(Entry {
-                title: hit.title,
-                links: info.links,
-                size: info.size.or(hit.size),
-                uploaded: info.updated,
-                build: hit.build.or(info.build),
-                ..Entry::default()
-            });
-        }
-        if entries.is_empty()
-            && let Some(error) = first_error
-        {
-            return Err(error);
-        }
-        Ok(entries)
+        read_each(
+            self.name(),
+            hits,
+            |hit| &hit.url,
+            |hit| {
+                let info = read_parsed_page(tools, &hit.url, "scrape", |html| {
+                    parse_game(html, &hit.url, app_id)
+                })
+                .map_err(|error| error.to_string())?;
+                Ok(Entry {
+                    title: hit.title.clone(),
+                    links: info.links,
+                    size: info.size.or(hit.size.clone()),
+                    uploaded: info.updated,
+                    build: hit.build.clone().or(info.build),
+                    ..Entry::default()
+                })
+            },
+        )
     }
 }
 
-fn collapse(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 fn clean_text(text: &str) -> Option<String> {
-    let text = collapse(text);
+    let text = html::collapse(text);
     (!text.is_empty()).then_some(text)
 }
 
@@ -202,15 +152,7 @@ fn readable(document: &Document) -> Result<(), PageError> {
 }
 
 fn clean_title(value: &str) -> String {
-    let value = STEAMRIP_SUFFIX.replace(value, "");
-    let value = FREE_DOWNLOAD.replace(&value, "");
-    value.trim().to_string()
-}
-
-fn find_hoster(host: &str) -> Option<&'static Hoster> {
-    HOSTERS
-        .iter()
-        .find(|hoster| browser::host_allowed(host, hoster.hosts))
+    titles::before_free_download(&STEAMRIP_SUFFIX.replace(value, "")).to_string()
 }
 
 fn is_heading(name: &str) -> bool {
@@ -276,7 +218,7 @@ fn parse_search(html: &str, requested_title: &str, page_url: &str) -> Result<Vec
 
 fn find_info_list(document: &Document) -> Option<NodeRef<'_>> {
     for heading in document.select("h1, h2, h3, h4, h5, h6").iter() {
-        if collapse(&heading.text()).to_uppercase() == "GAME INFO" {
+        if html::collapse(&heading.text()).to_uppercase() == "GAME INFO" {
             return heading
                 .nodes()
                 .first()
@@ -311,7 +253,7 @@ fn read_info_list(info_list: &NodeRef) -> (Option<String>, Option<String>) {
     (size, build)
 }
 
-fn read_hoster_links(info_list: &NodeRef, page_url: &str) -> Vec<(&'static Hoster, String)> {
+fn read_hoster_links(info_list: &NodeRef, page_url: &str) -> Vec<(&'static str, String)> {
     let mut links = Vec::new();
     let mut sibling = info_list.next_element_sibling();
     while let Some(node) = sibling {
@@ -343,50 +285,35 @@ fn read_hoster_links(info_list: &NodeRef, page_url: &str) -> Vec<(&'static Hoste
             let Some(parsed) = browser::parse_http(&url) else {
                 continue;
             };
-            let Some(hoster) = find_hoster(parsed.host_str().unwrap_or_default()) else {
+            let Some(host) = hosts::find(parsed.host_str().unwrap_or_default()) else {
                 continue;
             };
-            links.push((hoster, url));
+            links.push((host[0], url));
         }
         sibling = node.next_element_sibling();
     }
     links
 }
 
-fn group_links(links: Vec<(&'static Hoster, String)>) -> Vec<Vec<String>> {
+fn group_links(links: Vec<(&'static str, String)>) -> Vec<Vec<String>> {
     let mut singles = Vec::new();
-    let mut groups: Vec<(String, Vec<(u32, String)>)> = Vec::new();
-    for (hoster, url) in links {
-        let file_name = Url::parse(&url)
-            .ok()
-            .and_then(|parsed| {
-                parsed
-                    .path_segments()
-                    .and_then(|mut parts| parts.next_back().map(str::to_string))
-            })
-            .unwrap_or_default();
-        let Some(parts) = PART_FILE.captures(&file_name) else {
-            singles.push(url);
+    let mut groups: Vec<((&str, String), Vec<_>)> = Vec::new();
+    for (host, url) in links {
+        let Some((archive, part)) = sources::part_file(&url) else {
+            singles.push(vec![url]);
             continue;
         };
-        let key = format!(
-            "{}:{}.{}",
-            hoster.id,
-            parts[1].to_lowercase(),
-            parts[3].to_lowercase()
-        );
-        let part = parts[2].parse::<u32>().unwrap_or(0);
+        let key = (host, archive);
         match groups.iter_mut().find(|(existing, _)| *existing == key) {
             Some((_, group)) => group.push((part, url)),
             None => groups.push((key, vec![(part, url)])),
         }
     }
-    let mut links: Vec<Vec<String>> = singles.into_iter().map(|url| vec![url]).collect();
-    for (_, mut group) in groups {
+    let parts = groups.into_iter().map(|(_, mut group)| {
         group.sort_by_key(|(part, _)| *part);
-        links.push(group.into_iter().map(|(_, url)| url).collect());
-    }
-    links
+        group.into_iter().map(|(_, url)| url).collect()
+    });
+    singles.into_iter().chain(parts).collect()
 }
 
 fn read_game_info(
@@ -403,13 +330,12 @@ fn read_game_info(
     let info_list =
         find_info_list(document).ok_or(PageError::Parse("SteamRip GAME INFO block is missing."))?;
     let (size, build) = read_info_list(&info_list);
-    let size = size.ok_or(PageError::Parse("SteamRip game size is missing."))?;
     let raw_links = read_hoster_links(&info_list, page_url);
     if raw_links.is_empty() {
         return Err(PageError::Parse("SteamRip download links are missing."));
     }
     Ok(GameInfo {
-        size: Some(size),
+        size,
         build,
         updated: html::page_updated(document),
         links: group_links(raw_links),
@@ -499,23 +425,6 @@ fn api_content_url(ids: &[String]) -> String {
     url.to_string()
 }
 
-fn read_id(value: Option<&Value>) -> Option<u64> {
-    const MAX_SAFE: u64 = 9_007_199_254_740_991;
-    let value = value?;
-    let id = match value {
-        Value::Number(number) => number.as_u64()?,
-        Value::String(text) => {
-            let text = text.trim();
-            if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
-                return None;
-            }
-            text.parse().ok()?
-        }
-        _ => return None,
-    };
-    (id > 0 && id <= MAX_SAFE).then_some(id)
-}
-
 fn parse_api_post(value: &Value) -> Option<ApiPost> {
     let link_raw = value.get("link")?.as_str()?;
     let link = html::absolute_url(link_raw, BASE_URL)?;
@@ -534,19 +443,13 @@ fn parse_api_post(value: &Value) -> Option<ApiPost> {
         .and_then(Value::as_str)
         .map(str::to_string);
     let acf = value.get("acf");
-    let updated = value
-        .get("modified_gmt")
-        .or_else(|| value.get("modified"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|updated| !updated.is_empty())
-        .map(str::to_string);
+    let updated = json::text(value.get("modified_gmt").or_else(|| value.get("modified")));
     Some(ApiPost {
-        id: read_id(value.get("id")),
+        id: json::id(value.get("id")),
         link: parsed.to_string(),
         title,
         content,
-        steam_app_id: read_id(acf.and_then(|acf| acf.get("steam_app_id"))),
+        steam_app_id: json::id(acf.and_then(|acf| acf.get("steam_app_id"))),
         updated,
     })
 }
@@ -581,30 +484,20 @@ fn select_title_matches(posts: Vec<ApiPost>, requested_title: &str) -> Vec<ApiPo
         .collect()
 }
 
-fn api_entry(
-    post: &ApiPost,
-    requested_title: &str,
-    expected_app_id: Option<u64>,
-) -> Result<Option<Entry>, PageError> {
-    let match_title = clean_title(&post.title);
-    if !titles::confident(requested_title, &match_title) {
-        return Ok(None);
-    }
-    let cache_miss_content =
-        PageError::Parse("SteamRip API post content is missing.");
-    let content = post.content.as_deref().ok_or(cache_miss_content)?;
+fn api_entry(post: &ApiPost, expected_app_id: Option<u64>) -> Result<Entry, PageError> {
+    let content = post
+        .content
+        .as_deref()
+        .ok_or(PageError::Parse("SteamRip API post content is missing."))?;
     let info = parse_content(content, &post.link, expected_app_id, post.steam_app_id)?;
-    if info.links.is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(Entry {
+    Ok(Entry {
         title: post.title.clone(),
         links: info.links,
         size: info.size,
         uploaded: post.updated.clone(),
         build: info.build,
         ..Entry::default()
-    }))
+    })
 }
 
 fn search_api(
@@ -638,15 +531,12 @@ fn search_api(
         posts = parse_api_posts(&tools.get(&api_content_url(include))?)
             .map_err(|e| e.to_string())?;
     }
-    let mut entries = Vec::new();
-    for post in &posts {
-        if let Some(entry) =
-            api_entry(post, title, expected_app_id).map_err(|error| error.to_string())?
-        {
-            entries.push(entry);
-        }
-    }
-    Ok(entries)
+    read_each(
+        "SteamRip",
+        posts,
+        |post| &post.link,
+        |post| api_entry(post, expected_app_id).map_err(|error| error.to_string()),
+    )
 }
 
 fn read_page(tools: &Tools, url: &str) -> Result<String, PageError> {
@@ -654,10 +544,14 @@ fn read_page(tools: &Tools, url: &str) -> Result<String, PageError> {
     session
         .navigate(url, &[HOST])
         .map_err(PageError::Other)?;
-    if session.detect_cloudflare() {
-        return Err(PageError::Other(
-            "SteamRip is behind a Cloudflare challenge.".into(),
-        ));
+    let give_up = Instant::now() + CHALLENGE_WAIT;
+    while session.detect_cloudflare() {
+        if Instant::now() >= give_up {
+            return Err(PageError::Other(
+                "SteamRip is behind a Cloudflare challenge.".into(),
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(500));
     }
     session.read_html().map_err(PageError::Other)
 }

@@ -1,6 +1,6 @@
 //! Hydra's own way of starting and running a download over byte ranges, as
-//! upstream has it: 8 MiB ranges, four at a time. Hydrant's switch "Faster
-//! downloads" turned off brings it back; otherwise [`super::transfer`] runs.
+//! upstream has it: 8 MiB ranges, four at a time. Turning off
+//! "Use Hydrant's downloader" brings it back; otherwise [`super::transfer`] runs.
 
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
@@ -17,7 +17,7 @@ use super::*;
 use crate::range_state::{self, RangeState};
 use crate::throttle::Throttle;
 
-/// Set from Hydrant's "Faster downloads" switch; read when a download's
+/// Set from the "Use Hydrant's downloader" switch; read when a download's
 /// options are made, so a change applies to the downloads started after it.
 static HYDRA_ENGINE: AtomicBool = AtomicBool::new(false);
 
@@ -384,6 +384,7 @@ impl HttpDownloader {
             (Ok(complete), Ok(())) => complete,
         };
         if done {
+            transfer::finish_sparse(&file);
             if let Some(hook) = before_complete {
                 hook(&file).map_err(Fail::Other)?;
             }

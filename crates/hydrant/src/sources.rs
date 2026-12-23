@@ -10,6 +10,9 @@
 //! on one host that Hydra can fetch parts from (`MULTIPART_DOWNLOADERS` in
 //! hydra-core). Links Hydra can't download are dropped.
 //!
+//! [`read_each`] keeps one unreadable result from costing the others, and
+//! `hosts.rs` lists the file hosts a source may link to.
+//!
 //! `Tools::get` already retries when a site is busy and stops with the search.
 //! [`Tools::browser`] is a hidden page only for sources that need it: it opens
 //! on the first navigate and closes itself after an idle while. Results are
@@ -17,10 +20,12 @@
 //! a source the same. The list then shows the newest of all sources first, so
 //! fill in [`Entry::build`] and [`Entry::uploaded`] when the site has them.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, LazyLock, mpsc};
 use std::time::Duration;
 
+use regex::Regex;
 use serde_json::{Map, Value, json};
 
 use crate::browser::Browser;
@@ -42,6 +47,14 @@ pub struct Game {
     pub title: String,
 }
 
+impl Game {
+    pub fn steam_app_id(&self) -> Option<u64> {
+        (self.shop == "steam")
+            .then(|| self.object_id.parse().ok())
+            .flatten()
+    }
+}
+
 /// One file in a hoster's selectable file list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HosterFile {
@@ -53,7 +66,7 @@ pub struct HosterFile {
     pub size: Option<u64>,
 }
 
-/// The selectable files of one hoster link (\`uri\` is its base link).
+/// The selectable files of one hoster link (`uri` is its base link).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HosterFiles {
     pub uri: String,
@@ -318,6 +331,56 @@ fn options(source: &str, title: &str, mut entries: Vec<Entry>) -> Vec<Value> {
     options
 }
 
+/// The archive and part number a link or file name ends with:
+/// "game.rar" and 2 for "https://host/1/GAME.part2.rar".
+pub fn part_file(name: &str) -> Option<(String, usize)> {
+    static PART: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)([^/#]+)\.part(\d+)\.(rar|zip|7z)(?:[?#]|$)").expect("part file pattern")
+    });
+    let found = PART.captures(name)?;
+    let archive = format!("{}.{}", &found[1], &found[3]).to_lowercase();
+    Some((archive, found[2].parse().ok()?))
+}
+
+/// Reads every hit; one that fails or has no links costs only itself.
+pub fn read_each<T>(
+    source: &str,
+    hits: Vec<T>,
+    url: fn(&T) -> &str,
+    read: impl Fn(&T) -> Result<Entry, String>,
+) -> Result<Vec<Entry>, String> {
+    let mut entries = Vec::new();
+    let mut first_error = None;
+    for hit in &hits {
+        match read(hit) {
+            Ok(entry) if entry.links.is_empty() => {}
+            Ok(entry) => entries.push(entry),
+            Err(error) => {
+                log::warn!("[Hydrant] {source} skipping {}: {error}", url(hit));
+                first_error.get_or_insert(error);
+            }
+        }
+    }
+    match first_error {
+        Some(error) if entries.is_empty() => Err(error),
+        _ => Ok(entries),
+    }
+}
+
+/// Goes only by the file names in the links; links without one are trusted.
+fn misses_a_part(links: &[String]) -> bool {
+    let mut archives: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
+    for link in links {
+        let Some((name, part)) = part_file(link) else {
+            return false;
+        };
+        archives.entry(name).or_default().insert(part);
+    }
+    archives
+        .values()
+        .any(|parts| parts.last() != Some(&parts.len()))
+}
+
 fn option(source: &str, entry: Entry) -> Option<Value> {
     let mut links: Vec<String> = Vec::new();
     let mut groups: Vec<Vec<String>> = Vec::new();
@@ -329,7 +392,7 @@ fn option(source: &str, entry: Entry) -> Option<Value> {
             }
         }
         // A download missing a part would never extract.
-        if parts.iter().any(String::is_empty) {
+        if parts.iter().any(String::is_empty) || misses_a_part(&parts) {
             continue;
         }
         if parts.len() > 1 {
@@ -550,6 +613,35 @@ mod tests {
         let kept = option("s", entry("Game", links)).unwrap();
         assert_eq!(kept["uris"], json!(["magnet:?a"]));
         assert_eq!(kept["uriGroups"], json!([["part2", "part1", "part3"]]));
+    }
+
+    #[test]
+    fn a_missing_part_shows_only_where_links_name_their_parts() {
+        let offered = |group: &[&str]| option("s", entry("Game", &[group])).is_some();
+        assert!(offered(&[
+            "https://a.b/1/G.part1.rar",
+            "https://a.b/2/G.part2.rar"
+        ]));
+        assert!(!offered(&[
+            "https://a.b/1/G.part1.rar",
+            "https://a.b/3/G.part3.rar"
+        ]));
+        assert!(!offered(&["https://a.b/2#G.part02.rar"]));
+        assert!(!offered(&["https://a.b/2/G.part2.rar?x=1"]));
+        assert!(offered(&[
+            "https://a.b/f/AEFf8Qld6Z",
+            "https://a.b/f/hjnJFoaCtt"
+        ]));
+        assert!(offered(&[
+            "https://a.b/1/G.part1.rar",
+            "https://a.b/f/x",
+            "https://a.b/3/G.part3.rar"
+        ]));
+        assert!(offered(&[
+            "https://a.b/1/G.part1.rar",
+            "https://a.b/2/g.part2.rar",
+            "https://a.b/1/DLC.part1.rar"
+        ]));
     }
 
     fn game() -> Game {

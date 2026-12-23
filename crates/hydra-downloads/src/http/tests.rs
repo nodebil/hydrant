@@ -615,6 +615,28 @@ async fn the_switch_brings_back_hydras_own_ranges() {
     assert_eq!(server.stats.requests.load(SeqCst), 3);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sparse_file_ends_normal_whoever_finishes_it() {
+    let (server, folder) = (serve(Host::default()).await, folder());
+    pause_midway(&server, &folder).await;
+    let mut hydra = options(&server, &folder);
+    hydra.hydra_engine = true;
+    HttpDownloader::new().start(hydra).await.unwrap();
+    assert_whole(&folder, 24 * MIB);
+
+    // paused after the last byte
+    pause_midway(&server, &folder).await;
+    let file = folder.join("game.bin");
+    let data: Vec<u8> = (0..24 * MIB).map(byte).collect();
+    std::fs::write(&file, data).unwrap();
+    let mut state = range_state::read(&file).unwrap().unwrap();
+    state.ranges = vec![[0, 24 * MIB]];
+    range_state::save(&file, &state).unwrap();
+    let http = HttpDownloader::new();
+    http.start(options(&server, &folder)).await.unwrap();
+    assert_whole(&folder, 24 * MIB);
+}
+
 #[test]
 fn hosts_that_count_requests_get_no_more_requests_than_hydra_makes() {
     use super::transfer::tuning;

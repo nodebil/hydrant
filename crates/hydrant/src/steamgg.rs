@@ -3,36 +3,21 @@
 //! buttons.
 
 use std::collections::HashSet;
-use std::sync::LazyLock;
 
 use dom_query::Document;
-use regex::Regex;
 use serde_json::Value;
 use url::Url;
 
 use crate::browser;
 use crate::feed;
+use crate::hosts;
 use crate::html;
-use crate::sources::{Entry, Game, Source, Tools};
+use crate::sources::{Entry, Game, Source, Tools, read_each};
 use crate::titles;
 
 const HOST: &str = "steamgg.net";
 const BASE_URL: &str = "https://steamgg.net";
 const SEARCH_PAGE_SIZE: usize = 100;
-
-static FREE_DOWNLOAD: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\s*free download\b.*$").expect("free download suffix"));
-
-const HOSTS: [&[&str]; 8] = [
-    &["gofile.io"],
-    &["datanodes.to"],
-    &["akirabox.to", "akirabox.com"],
-    &["pixeldrain.com"],
-    &["vikingfile.com", "vik1ngfile.site", "vik1ngf1le.online"],
-    &["rootz.so"],
-    &["filekeeper.net"],
-    &["buzzheavier.com", "bzzhr.to", "bzzhr.co"],
-];
 
 struct Hit {
     title: String,
@@ -56,62 +41,25 @@ impl Source for SteamGG {
     }
 
     fn search(&self, game: &Game, tools: &Tools) -> Result<Vec<Entry>, String> {
-        let expected_app_id = if game.shop == "steam" {
-            game.object_id.parse::<u64>().ok()
-        } else {
-            None
-        };
+        let app_id = game.steam_app_id();
         let hits = search_hits(tools, &game.title)?;
-        let mut entries = Vec::new();
-        let mut first_error: Option<String> = None;
-        for hit in hits {
-            let page = match tools.get(&hit.url) {
-                Ok(page) => page,
-                Err(error) => {
-                    log::warn!("[SteamGG] Skipping {}: {error}", hit.url);
-                    first_error.get_or_insert(error);
-                    continue;
-                }
-            };
-            let info = match parse_game(&page, &hit.url, expected_app_id) {
-                Ok(info) => info,
-                Err(error) => {
-                    log::warn!("[SteamGG] Skipping {}: {error}", hit.url);
-                    first_error.get_or_insert(error);
-                    continue;
-                }
-            };
-            if info.links.is_empty() {
-                continue;
-            }
-            entries.push(Entry {
-                title: hit.title,
-                links: info.links.into_iter().map(|url| vec![url]).collect(),
-                size: None,
-                uploaded: info.updated,
-                build: hit.build,
-                ..Entry::default()
-            });
-        }
-        if entries.is_empty()
-            && let Some(error) = first_error
-        {
-            return Err(error);
-        }
-        Ok(entries)
+        read_each(
+            self.name(),
+            hits,
+            |hit| &hit.url,
+            |hit| {
+                let page = tools.get(&hit.url)?;
+                let info = parse_game(&page, &hit.url, app_id)?;
+                Ok(Entry {
+                    title: hit.title.clone(),
+                    links: info.links.into_iter().map(|url| vec![url]).collect(),
+                    uploaded: info.updated,
+                    build: hit.build.clone(),
+                    ..Entry::default()
+                })
+            },
+        )
     }
-}
-
-fn collapse(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-fn clean_title(value: &str) -> String {
-    FREE_DOWNLOAD.replace(value, "").trim().to_string()
-}
-
-fn supported_host(host: &str) -> bool {
-    HOSTS.iter().any(|hosts| browser::host_allowed(host, hosts))
 }
 
 fn non_game_button(text: &str) -> bool {
@@ -145,8 +93,7 @@ fn feed_url(title: &str) -> String {
 }
 
 fn to_hit(title: &str, url: &str, requested_title: &str) -> Option<Hit> {
-    let match_title = clean_title(title);
-    if !titles::confident(requested_title, &match_title) {
+    if !titles::confident(requested_title, titles::before_free_download(title)) {
         return None;
     }
     Some(Hit {
@@ -274,7 +221,7 @@ fn parse_game(
     }
     let mut links = Vec::new();
     for button in buttons.iter() {
-        if non_game_button(&collapse(&button.text())) {
+        if non_game_button(&html::collapse(&button.text())) {
             continue;
         }
         let Some(href) = button.attr("href").map(|href| href.trim().to_string()) else {
@@ -286,7 +233,7 @@ fn parse_game(
         let Some(parsed) = browser::parse_http(&url) else {
             continue;
         };
-        if !supported_host(parsed.host_str().unwrap_or_default()) {
+        if hosts::find(parsed.host_str().unwrap_or_default()).is_none() {
             continue;
         }
         links.push(url);

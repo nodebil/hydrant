@@ -1207,7 +1207,9 @@ impl HttpDownloader {
         token: CancellationToken,
     ) -> Result<(), Fail> {
         let options = self.lock().options.clone().ok_or(Fail::Aborted)?;
-        if let Some(saved) = self.lock().saved_range_state.clone()
+        // read before the `if`: inside it the lock is still held, and this hangs
+        let saved = self.lock().saved_range_state.clone();
+        if let Some(saved) = saved
             && range_state::missing(&saved).is_empty()
         {
             self.lock().bytes_downloaded = saved.total;
@@ -1574,6 +1576,7 @@ impl HttpDownloader {
     }
 
     fn complete_download(&self, file: &Path) -> Result<(), String> {
+        transfer::finish_sparse(file);
         let hook = self
             .lock()
             .options

@@ -9,9 +9,10 @@ use regex::Regex;
 use serde_json::Value;
 use url::Url;
 
-use crate::browser;
+use crate::hosts;
 use crate::html;
-use crate::sources::{Entry, Game, HosterFile, HosterFiles, Source, Tools};
+use crate::json;
+use crate::sources::{self, Entry, Game, HosterFile, HosterFiles, Source, Tools, read_each};
 use crate::titles;
 
 const BASE_URL: &str = "https://fitgirl-repacks.site";
@@ -19,11 +20,6 @@ const SEARCH_PAGE_SIZE: usize = 20;
 const MATCH_LIMIT: usize = 5;
 const REPOST_CATEGORY: &str = "5";
 
-static SLUG_PATTERN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)^[a-z0-9][a-z0-9-]*$").expect("slug pattern"));
-static PART_FILE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^(.+?)\.part(\d+)\.(?:rar|zip|7z)$").expect("part file pattern")
-});
 static NEXT_HEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)<h[1-6][\s>]").expect("heading pattern"));
 static VERSION_MARKER: LazyLock<Regex> = LazyLock::new(|| {
@@ -35,9 +31,6 @@ static PATCH_TITLE: LazyLock<Regex> =
 static PATCH_SLUG: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)-(?:patch|update)-from-").expect("patch slug"));
 
-/// Supported direct hosts, in the order they appear on FitGirl.
-const HOSTERS: [&str; 3] = ["datanodes.to", "fuckingfast.co", "filekeeper.net"];
-
 #[derive(Debug, Default)]
 struct PostInfo {
     links: Vec<Vec<String>>,
@@ -48,7 +41,6 @@ struct PostInfo {
 struct Hit {
     title: String,
     slug: String,
-    uploaded: Option<String>,
 }
 
 pub struct FitGirl;
@@ -61,53 +53,25 @@ impl Source for FitGirl {
     }
 
     fn search(&self, game: &Game, tools: &Tools) -> Result<Vec<Entry>, String> {
-        let hits = search_hits(tools, &game.title)?;
-        let mut entries = Vec::new();
-        let mut first_error: Option<String> = None;
-        for hit in hits.iter().take(MATCH_LIMIT) {
-            let body = match tools.get(&post_url(&hit.slug)) {
-                Ok(body) => body,
-                Err(error) => {
-                    log::warn!("[FitGirl] Skipping post {}: {error}", hit.slug);
-                    first_error.get_or_insert(error);
-                    continue;
-                }
-            };
-            let post = match parse_post_json(&body) {
-                Ok(post) => post,
-                Err(error) => {
-                    log::warn!("[FitGirl] Skipping post {}: {error}", hit.slug);
-                    first_error.get_or_insert(error);
-                    continue;
-                }
-            };
-            if post.info.links.is_empty() {
-                continue;
-            }
-            entries.push(Entry {
-                title: post.title,
-                links: post.info.links,
-                size: post.info.size,
-                uploaded: post.uploaded.or_else(|| hit.uploaded.clone()),
-                build: None,
-                hoster_files: post.info.hoster_files,
-            });
-        }
-        if entries.is_empty()
-            && let Some(error) = first_error
-        {
-            return Err(error);
-        }
-        Ok(entries)
+        let mut hits = search_hits(tools, &game.title)?;
+        hits.truncate(MATCH_LIMIT);
+        read_each(
+            self.name(),
+            hits,
+            |hit| &hit.slug,
+            |hit| {
+                let post = parse_post_json(&tools.get(&post_url(&hit.slug))?)?;
+                Ok(Entry {
+                    title: post.title,
+                    links: post.info.links,
+                    size: post.info.size,
+                    uploaded: post.uploaded,
+                    build: None,
+                    hoster_files: post.info.hoster_files,
+                })
+            },
+        )
     }
-}
-
-fn read_string(value: Option<&Value>) -> Option<String> {
-    value
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .map(str::to_string)
 }
 
 fn decode_text(value: &str) -> String {
@@ -122,7 +86,7 @@ fn search_url(query: &str) -> String {
         .append_pair("search_columns[]", "post_title")
         .append_pair("orderby", "relevance")
         .append_pair("per_page", &SEARCH_PAGE_SIZE.to_string())
-        .append_pair("_fields", "id,date_gmt,slug,link,title")
+        .append_pair("_fields", "slug,title")
         .append_pair("search", query);
     url.to_string()
 }
@@ -132,7 +96,7 @@ fn post_url(slug: &str) -> String {
         .expect("FitGirl post URL");
     url.query_pairs_mut()
         .append_pair("slug", slug)
-        .append_pair("_fields", "id,date_gmt,modified_gmt,slug,link,title,content");
+        .append_pair("_fields", "date_gmt,title,content");
     url.to_string()
 }
 
@@ -179,23 +143,9 @@ fn matches_title(wanted: &str, post_title: &str, slug: &str) -> bool {
 }
 
 fn parse_hit(value: &Value) -> Option<Hit> {
-    let title = read_string(value.get("title").and_then(|t| t.get("rendered")))?;
-    let slug = read_string(value.get("slug"))?;
-    if !SLUG_PATTERN.is_match(&slug) {
-        return None;
-    }
-    let uploaded = read_string(value.get("date_gmt")).map(|date| {
-        if date.ends_with('Z') {
-            date
-        } else {
-            format!("{date}Z")
-        }
-    });
-    Some(Hit {
-        title,
-        slug,
-        uploaded,
-    })
+    let title = json::text(value.get("title").and_then(|t| t.get("rendered")))?;
+    let slug = json::slug(value.get("slug"))?;
+    Some(Hit { title, slug })
 }
 
 fn search_queries(title: &str) -> Vec<String> {
@@ -279,18 +229,12 @@ fn parse_post_json(json: &str) -> Result<Post, String> {
         .as_array()
         .and_then(|items| items.first())
         .ok_or_else(|| "FitGirl post was not found.".to_string())?;
-    let title = read_string(post.get("title").and_then(|t| t.get("rendered")))
+    let title = json::text(post.get("title").and_then(|t| t.get("rendered")))
         .map(|title| decode_text(&title))
         .ok_or_else(|| "FitGirl post title is missing.".to_string())?;
-    let content = read_string(post.get("content").and_then(|c| c.get("rendered")))
+    let content = json::text(post.get("content").and_then(|c| c.get("rendered")))
         .ok_or_else(|| "FitGirl post content is missing.".to_string())?;
-    let uploaded = read_string(post.get("date_gmt")).map(|date| {
-        if date.ends_with('Z') {
-            date
-        } else {
-            format!("{date}Z")
-        }
-    });
+    let uploaded = json::text(post.get("date_gmt"));
     Ok(Post {
         title,
         uploaded,
@@ -315,16 +259,12 @@ fn heading_section<'a>(html: &'a str, heading: &str) -> Option<&'a str> {
     Some(&html[start..after + end])
 }
 
-fn decode_attr(value: &str) -> String {
-    html::decode_text(value).unwrap_or_else(|| value.trim().to_string())
-}
-
 fn hrefs(section: &str) -> Vec<String> {
     let document = Document::from(section);
     document
         .select("a")
         .iter()
-        .filter_map(|anchor| anchor.attr("href").map(|href| decode_attr(&href)))
+        .filter_map(|anchor| anchor.attr("href").map(|href| decode_text(&href)))
         .collect()
 }
 
@@ -357,16 +297,9 @@ fn link_filename(url: &Url) -> Option<String> {
             return Some(fragment);
         }
     }
-    let segment = url.path_segments()?.filter(|s| !s.is_empty()).next_back()?;
+    let segment = url.path_segments()?.rfind(|s| !s.is_empty())?;
     let segment = decode_percent(segment);
     segment.contains('.').then_some(segment)
-}
-
-fn hoster_for(host: &str) -> Option<&'static str> {
-    HOSTERS
-        .iter()
-        .copied()
-        .find(|hoster| browser::host_allowed(host, &[*hoster]))
 }
 
 fn archive_key(key: &str) -> String {
@@ -379,11 +312,9 @@ fn archive_key(key: &str) -> String {
         .collect()
 }
 
-fn archive_part(filename: &str) -> Option<(String, Option<u32>)> {
-    if let Some(captures) = PART_FILE.captures(filename) {
-        let key = captures.get(1)?.as_str().to_string();
-        let part = captures.get(2)?.as_str().parse::<u32>().ok()?;
-        return Some((key, Some(part)));
+fn archive_part(filename: &str) -> Option<(String, Option<usize>)> {
+    if let Some((archive, part)) = sources::part_file(filename) {
+        return Some((archive, Some(part)));
     }
     let lower = filename.to_ascii_lowercase();
     (lower.ends_with(".rar") || lower.ends_with(".zip") || lower.ends_with(".7z"))
@@ -393,7 +324,7 @@ fn archive_part(filename: &str) -> Option<(String, Option<u32>)> {
 #[derive(Default)]
 struct Archive {
     key: String,
-    parts: Vec<(Option<u32>, String, String)>,
+    parts: Vec<(Option<usize>, String, String)>,
     seen: HashSet<String>,
 }
 
@@ -437,12 +368,12 @@ fn base_group(host: &HostLinks) -> Option<Vec<(String, String)>> {
     }
     let mut parts = archive.parts.clone();
     parts.sort_by_key(|(part, _, _)| *part);
-    let mut seen_numbers = HashSet::new();
-    for (index, (part, _, _)) in parts.iter().enumerate() {
-        let number = (*part)?;
-        if number != (index as u32) + 1 || !seen_numbers.insert(number) {
-            return None;
-        }
+    if parts
+        .iter()
+        .zip(1..)
+        .any(|((part, _, _), number)| *part != Some(number))
+    {
+        return None;
     }
     Some(
         parts
@@ -464,17 +395,17 @@ fn direct_groups(html: &str) -> (Vec<Vec<String>>, Vec<HosterFiles>) {
         if url.scheme() != "https" {
             continue;
         }
-        let Some(host) = url.host_str().and_then(hoster_for) else {
+        let Some(host) = url.host_str().and_then(hosts::find) else {
             continue;
         };
         let Some(filename) = link_filename(&url) else {
             continue;
         };
-        let index = match hosts.iter().position(|entry| entry.host == host) {
+        let index = match hosts.iter().position(|entry| entry.host == host[0]) {
             Some(index) => index,
             None => {
                 hosts.push(HostLinks {
-                    host,
+                    host: host[0],
                     ..HostLinks::default()
                 });
                 hosts.len() - 1

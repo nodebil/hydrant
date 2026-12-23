@@ -317,7 +317,8 @@ impl GamePage {
         let content = (moving || shown > 0.0).then(|| {
             let busy = !live.searching.is_empty();
             let quiet = live.found.is_empty() && live.failed.is_empty();
-            let empty = !busy && quiet && live.unsupported.is_empty();
+            let stopped = live.running.is_none();
+            let empty = !busy && !stopped && quiet && live.unsupported.is_empty();
             let notes = [
                 names("hydrant.live_failed", &live.failed),
                 names("hydrant.live_unsupported", &live.unsupported),
@@ -403,6 +404,8 @@ impl GamePage {
 fn title_with_build(title: &str, build: &str) -> String {
     if build.is_empty() || title.to_lowercase().contains(&build.to_lowercase()) {
         title.to_string()
+    } else if build.starts_with(['v', 'V']) {
+        format!("{title} ({build})")
     } else {
         format!("{title} (Build {build})")
     }

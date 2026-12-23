@@ -4,10 +4,10 @@ use std::sync::LazyLock;
 use regex::Regex;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
-const IGNORED: &[&str] = &[
-    "a",
-    "an",
-    "and",
+const IGNORED: &[&str] = &["a", "an", "and", "of", "the"];
+
+/// Only at the end of a title: "Gold Rush" isn't "Rush".
+const EDITION: &[&str] = &[
     "anniversary",
     "collector",
     "collectors",
@@ -22,14 +22,12 @@ const IGNORED: &[&str] = &[
     "goty",
     "legendary",
     "limited",
-    "of",
     "premium",
     "remake",
     "remaster",
     "remastered",
     "special",
     "standard",
-    "the",
     "ultimate",
     "year",
 ];
@@ -37,6 +35,10 @@ const IGNORED: &[&str] = &[
 /// "R.E.P.O.", "L.A."
 static DOTTED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\b(?:\p{L}\.){2,}(?:\p{L}\b)?").expect("dotted name"));
+
+/// "v 1.6.15"
+static SPACED_VERSION: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\bv\s+(\d+\.\d|\d{5})").expect("spaced version"));
 
 /// 0 to 1. Titles with different numbers or release years are different games.
 pub fn similarity(wanted: &str, found: &str) -> f32 {
@@ -95,6 +97,20 @@ pub fn search_query(title: &str) -> String {
     }
 }
 
+pub fn without_marks(title: &str) -> String {
+    title.replace(['™', '℠', '®', '©'], "")
+}
+
+/// The part of a post's title before "Free Download".
+pub fn before_free_download(title: &str) -> &str {
+    static SUFFIX: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\s*free download\b.*$").expect("free download suffix"));
+    let end = SUFFIX
+        .find(title)
+        .map_or(title.len(), |found| found.start());
+    title[..end].trim()
+}
+
 /// A match close enough to be the same game.
 pub fn confident(wanted: &str, found: &str) -> bool {
     similarity(wanted, found) >= 0.8
@@ -141,15 +157,12 @@ fn tokens(title: &str) -> Vec<String> {
         None => title.to_string(),
     };
     // Trademark/copyright signs must go before NFKD: ™ decomposes to "TM".
-    let cleaned: String = title
-        .chars()
-        .filter(|c| !matches!(c, '™' | '℠' | '®' | '©'))
-        .collect();
-    let title: String = cleaned
+    let title: String = without_marks(&title)
         .nfkd()
         .filter(|c| !is_combining_mark(*c) && !matches!(c, '\'' | '’' | ','))
         .flat_map(char::to_lowercase)
         .collect();
+    let title = SPACED_VERSION.replace_all(&title, "v$1");
     let mut tokens = Vec::new();
     let mut after_build = false;
     for token in title.split(|c: char| !c.is_alphanumeric() && c != '.') {
@@ -158,7 +171,8 @@ fn tokens(title: &str) -> Vec<String> {
             continue;
         }
         let version = token.strip_prefix('v').unwrap_or(token);
-        let numeric = version.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+        let numeric =
+            !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit() || b == b'.');
         let is_version = numeric && (after_build || version != token || version.contains('.'));
         after_build = matches!(token, "build" | "version" | "update");
         if after_build || is_version || (numeric && token.len() > 4) {
@@ -166,6 +180,9 @@ fn tokens(title: &str) -> Vec<String> {
         }
         let parts = token.split('.').filter(|part| !IGNORED.contains(part));
         tokens.extend(parts.filter(|part| !part.is_empty()).map(str::to_string));
+    }
+    while tokens.len() > 1 && tokens.last().is_some_and(|last| EDITION.contains(&&**last)) {
+        tokens.pop();
     }
     tokens
 }
@@ -195,6 +212,7 @@ mod tests {
         for (wanted, found) in [
             ("Stardew Valley", "Stardew Valley (v1.6.15)"),
             ("Stardew Valley", "STARDEW VALLEY Build 16826310"),
+            ("Stardew Valley", "Stardew Valley v 1.6.15"),
             (
                 "The Witcher 3: Wild Hunt",
                 "Witcher 3 - Wild Hunt GOTY Edition",
@@ -206,10 +224,16 @@ mod tests {
             ("Cyberpunk 2077", "Cyberpunk 2077 v2.31"),
             ("The Last of Us™ Part I", "The Last of Us Part I"),
             ("Final Fantasy VII", "Final Fantasy 7"),
+            ("Grand Theft Auto V", "Grand Theft Auto 5 (v1.0.3179)"),
             ("Marvel's Spider-Man 2", "Marvels Spiderman 2"),
             ("Darksiders II", "Dark Siders 2"),
             ("R.E.P.O.", "R.E.P.O. (v0.4.4)"),
             ("L.A. Noire", "LA Noire"),
+            ("Legendary", "Legendary Deluxe Edition"),
+            (
+                "Batman: Arkham City",
+                "Batman Arkham City Game of the Year Edition",
+            ),
             (
                 "S.T.A.L.K.E.R. 2: Heart of Chornobyl",
                 "STALKER 2: Heart of Chornobyl",
@@ -236,6 +260,7 @@ mod tests {
     fn tells_different_games_apart() {
         for (wanted, found) in [
             ("Portal", "Portal 2"),
+            ("Final Fantasy V", "Final Fantasy"),
             ("Cyberpunk 2077", "Cyberpunk"),
             ("DOOM (2016)", "DOOM (1993)"),
             ("Mega Man X", "Mega Man 10"),
@@ -244,12 +269,12 @@ mod tests {
             ("Ys I", "Ys I II"),
             ("Hades", "Stardew Valley"),
             ("Hades", ""),
-            ("The Ultimate", "The Ultimate"),
         ] {
             assert_eq!(similarity(wanted, found), 0.0, "{wanted} / {found}");
         }
         let soundtrack = similarity("Stardew Valley", "Stardew Valley Soundtrack");
         assert!(soundtrack > 0.0 && soundtrack < 1.0);
+        assert!(!confident("Gold Rush: The Game", "Rush"));
     }
 
     #[test]

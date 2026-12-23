@@ -19,7 +19,7 @@ static SIZE_PATTERN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(\d+(?:[.,]\d+)?)\s*(KB|MB|GB|TB|PB|B)\b").expect("size pattern")
 });
 
-fn collapse(text: &str) -> String {
+pub fn collapse(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

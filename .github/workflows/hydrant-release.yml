@@ -102,7 +102,7 @@ jobs:
         shell: pwsh
         run: |
           . .\tools\env-windows.ps1
-          cargo test --locked -p hydrant -p hydra-db -p hydra-core -p hydra-downloads -p hydra-gpui
+          cargo test --locked -p hydrant -p hydra-db -p hydra-core -p hydra-downloads -p hydra-update -p hydra-gpui
           exit $LASTEXITCODE
 
   windows:
@@ -382,5 +382,9 @@ jobs:
 
           SHA-256 of the AppImage: \`$(sha256sum dist/*.AppImage | cut -d' ' -f1)\`
           NOTES
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "::error::There is already a draft for v$VERSION. Delete it, then re-run this job."
+            exit 1
+          fi
           gh release create "v$VERSION" dist/*.zip dist/*.AppImage dist/latest*.yml dist/latest*.yml.sig --draft --target "$GITHUB_SHA" --title "Hydrant $VERSION" --notes-file notes.md
           echo "The draft is on https://github.com/$GH_REPO/releases" >> "$GITHUB_STEP_SUMMARY"

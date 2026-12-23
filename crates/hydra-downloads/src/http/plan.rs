@@ -285,7 +285,6 @@ impl Plan {
         Some(conn)
     }
 
-    /// Bytes nobody has delivered yet.
     /// Connections the host has not answered for longer than it takes: they
     /// hold no place among those it serves.
     pub fn ignored(&self, now: f64) -> usize {
@@ -295,6 +294,7 @@ impl Plan {
             .count()
     }
 
+    /// Bytes nobody has delivered yet.
     pub fn remaining(&self) -> u64 {
         self.gaps.iter().map(|g| g.1 - g.0).sum::<u64>()
             + self.conns.values().map(Conn::remaining).sum::<u64>()
