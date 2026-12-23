@@ -21,16 +21,18 @@ pub enum Tweak {
     FastDownloads,
     SteamInfo,
     SteamBuilds,
+    PauseTrailer,
     HideLeaderboards,
     HideRankingCard,
     HideFeedback,
 }
 
 impl Tweak {
-    pub const ALL: [Tweak; 6] = [
+    pub const ALL: [Tweak; 7] = [
         Tweak::FastDownloads,
         Tweak::SteamInfo,
         Tweak::SteamBuilds,
+        Tweak::PauseTrailer,
         Tweak::HideLeaderboards,
         Tweak::HideRankingCard,
         Tweak::HideFeedback,
@@ -41,6 +43,7 @@ impl Tweak {
             Tweak::FastDownloads => "hydrantFastDownloads",
             Tweak::SteamInfo => "hydrantSteamInfo",
             Tweak::SteamBuilds => "hydrantSteamBuilds",
+            Tweak::PauseTrailer => "hydrantPauseTrailer",
             Tweak::HideLeaderboards => "hydrantHideLeaderboards",
             Tweak::HideRankingCard => "hydrantHideRankingCard",
             Tweak::HideFeedback => "hydrantHideFeedback",
@@ -52,6 +55,7 @@ impl Tweak {
             Tweak::FastDownloads => "hydrant.fast_downloads",
             Tweak::SteamInfo => "hydrant.steam_info",
             Tweak::SteamBuilds => "hydrant.steam_builds",
+            Tweak::PauseTrailer => "hydrant.pause_trailer",
             Tweak::HideLeaderboards => "hydrant.hide_leaderboards",
             Tweak::HideRankingCard => "hydrant.hide_ranking_card",
             Tweak::HideFeedback => "hydrant.hide_feedback",

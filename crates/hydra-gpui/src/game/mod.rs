@@ -2087,6 +2087,7 @@ impl Render for GamePage {
         let sidebar = (self.route.shop != "custom").then(|| self.render_sidebar(now, window, cx));
         let overlays = self.render_overlays(now, window, cx);
         let randomizer = self.render_randomizer(now, window, cx);
+        self.hold_trailer();
         animating |= std::mem::take(&mut self.needs_frame);
         animating |= self.player.is_some() && self.chrome.running(now);
         if animating {

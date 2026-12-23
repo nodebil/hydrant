@@ -39,6 +39,7 @@ pub(super) struct LiveSources {
     unsupported: Vec<&'static str>,
     found: Vec<Value>,
     builds: hydrant::ranking::Builds,
+    trailer_held: bool,
 }
 
 impl Default for LiveSources {
@@ -56,6 +57,7 @@ impl Default for LiveSources {
             unsupported: Vec::new(),
             found: Vec::new(),
             builds: Default::default(),
+            trailer_held: false,
         }
     }
 }
@@ -170,6 +172,21 @@ impl GamePage {
             .as_ref()
             .is_some_and(|r| !r.list.is_empty())
             || available(&self.route.shop, &self.live_sources.available)
+    }
+
+    /// The trailer waits while the download options cover it.
+    pub(super) fn hold_trailer(&mut self) {
+        let Some(player) = self.player.as_mut() else {
+            return;
+        };
+        let covered = self.download.is_open() && prefs::tweak_on(hydrant::Tweak::PauseTrailer);
+        if covered && player.playing {
+            player.pause();
+            self.live_sources.trailer_held = true;
+        } else if !covered && std::mem::take(&mut self.live_sources.trailer_held) {
+            player.play();
+            self.needs_frame = true;
+        }
     }
 
     fn search_live_sources(&mut self, cx: &mut Context<Self>) {

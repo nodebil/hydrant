@@ -1385,6 +1385,7 @@
     "steam_info": "Show Steam reviews, player count and store link on game pages",
     "steam_builds": "Sort Hydrant sources with Steam's patch notes (recommended)",
     "steam_builds_hint": "Steam knows which build a version is, so the newest download lands on top more often.",
+    "pause_trailer": "Pause the trailer while the download options are open",
     "hide_leaderboards": "Hide the Leaderboards tab",
     "hide_ranking_card": "Hide the ranking card on game pages",
     "hide_feedback": "Hide the Send feedback button",
