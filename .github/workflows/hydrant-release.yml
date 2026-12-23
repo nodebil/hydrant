@@ -1,12 +1,13 @@
 name: Hydrant release
 
 # Run by hand on main. Tests Hydrant, builds the Windows zip and the Linux
-# AppImage and puts them in a draft release. Publishing the draft creates the
-# tag, and Hydrant updates itself from the latest release: latest.yml names the
-# zip and latest-linux.yml the AppImage, both signed with
-# HYDRANT_SIGNING_KEY (a secret). Its public half is HYDRA_UPDATE_PUBLIC_KEY
-# (a variable). Installs only take updates signed with the key they were built
-# with, so a new key means everyone downloads the next release by hand.
+# AppImage, starts both on clean machines and puts them in a draft release.
+# Publishing the draft creates the tag, and Hydrant updates itself from the
+# latest release: latest.yml names the zip and latest-linux.yml the AppImage,
+# both signed with HYDRANT_SIGNING_KEY (a secret). Its public half is
+# HYDRA_UPDATE_PUBLIC_KEY (a variable). Installs only take updates signed with
+# the key they were built with, so a new key means everyone downloads the next
+# release by hand.
 
 on:
   workflow_dispatch:
@@ -229,9 +230,80 @@ jobs:
           retention-days: 7
           overwrite: true
 
+  # The machines that build have libraries a user may not, so the finished files
+  # start on fresh ones.
+  start-windows:
+    name: Start on Windows
+    needs: windows
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Get the zip
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hydrant-windows-x64
+          path: dist
+
+      - name: Start the app
+        shell: pwsh
+        run: |
+          Expand-Archive dist/*.zip app
+          $exe = (Get-ChildItem app -Recurse -Filter Hydrant.exe).FullName
+          python tools/release/launch-check.py pictures $exe --hidden --locale en
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-windows
+          path: pictures
+          retention-days: 7
+          overwrite: true
+
+  start-linux:
+    name: Start on Linux
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install a screen and what a desktop has
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb dbus-x11 xdotool imagemagick mesa-vulkan-drivers libgl1-mesa-dri libgtk-3-0t64 libwebkit2gtk-4.1-0 libpulse0 libasound2t64 libxkbcommon-x11-0 libpipewire-0.3-0t64
+
+      - name: Get the AppImage
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hydrant-linux-x64
+          path: dist
+
+      - name: Start the app
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          GDK_BACKEND: x11
+        run: |
+          chmod +x dist/*.AppImage
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" \
+            python3 tools/release/launch-check.py pictures dist/*.AppImage --hidden --locale en
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures-linux
+          path: pictures
+          retention-days: 7
+          overwrite: true
+
   draft:
     name: Draft release
-    needs: [version, test, windows, linux]
+    needs: [version, test, windows, linux, start-windows, start-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
