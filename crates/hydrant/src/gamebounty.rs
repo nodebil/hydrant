@@ -3,42 +3,21 @@
 //! its parts in order.
 
 use std::collections::HashSet;
-use std::sync::LazyLock;
 
 use base64::Engine as _;
-use regex::Regex;
 use serde_json::Value;
 use url::Url;
 
 use crate::browser;
+use crate::hosts;
 use crate::html;
-use crate::sources::{Entry, Game, Source, Tools};
+use crate::json;
+use crate::sources::{self, Entry, Game, Source, Tools, read_each};
 use crate::titles;
 
 const HOST: &str = "gamebounty.st";
 const BASE_URL: &str = "https://gamebounty.st";
 const SEARCH_PAGE_SIZE: usize = 100;
-
-static SLUG_PATTERN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)^[a-z0-9][a-z0-9-]*$").expect("slug pattern"));
-static PART_FILE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\.part(\d+)\.(?:rar|zip|7z)$").expect("part file pattern")
-});
-
-const HOSTS: [&[&str]; 7] = [
-    &["gofile.io"],
-    &["vikingfile.com", "vik1ngfile.site", "vik1ngf1le.online"],
-    &[
-        "fileditchfiles.st",
-        "itsfileditchfiles.st",
-        "fileditchfiles.me",
-        "fileditch.com",
-    ],
-    &["pixeldrain.com"],
-    &["datanodes.to"],
-    &["filesyard.com"],
-    &["dropdrive.rip"],
-];
 
 struct SearchResult {
     title: String,
@@ -51,7 +30,7 @@ struct SearchResult {
 
 struct Hit {
     title: String,
-    url: String,
+    slug: String,
     build: Option<String>,
     size: Option<String>,
     updated: Option<String>,
@@ -75,98 +54,34 @@ impl Source for GameBounty {
     }
 
     fn search(&self, game: &Game, tools: &Tools) -> Result<Vec<Entry>, String> {
-        let expected_app_id = if game.shop == "steam" {
-            game.object_id.parse::<u64>().ok()
-        } else {
-            None
-        };
-        let search_url = search_url(&game.title);
-        let body = tools.get(&search_url)?;
-        let hits = parse_search_json(&body, &game.title, expected_app_id)?;
-        let mut entries = Vec::new();
-        let mut first_error: Option<String> = None;
-        for hit in hits {
-            let slug = match read_hit_slug(&hit.url) {
-                Ok(slug) => slug,
-                Err(error) => {
-                    log::warn!("[GameBounty] Skipping {}: {error}", hit.url);
-                    first_error.get_or_insert(error);
-                    continue;
-                }
-            };
-            let body = match tools.get(&post_url(&slug)) {
-                Ok(body) => body,
-                Err(error) => {
-                    log::warn!("[GameBounty] Skipping {}: {error}", hit.url);
-                    first_error.get_or_insert(error);
-                    continue;
-                }
-            };
-            let info = match parse_post_json(&body, &hit.url, expected_app_id) {
-                Ok(info) => info,
-                Err(error) => {
-                    log::warn!("[GameBounty] Skipping {}: {error}", hit.url);
-                    first_error.get_or_insert(error);
-                    continue;
-                }
-            };
-            if info.links.is_empty() {
-                continue;
-            }
-            entries.push(Entry {
-                title: hit.title,
-                links: info.links,
-                size: hit.size.or(info.size),
-                uploaded: hit.updated.or(info.updated),
-                build: hit.build.or(info.build),
-                ..Entry::default()
-            });
-        }
-        if entries.is_empty()
-            && let Some(error) = first_error
-        {
-            return Err(error);
-        }
-        Ok(entries)
+        let app_id = game.steam_app_id();
+        let body = tools.get(&search_url(&game.title))?;
+        let hits = parse_search_json(&body, &game.title, app_id)?;
+        read_each(
+            self.name(),
+            hits,
+            |hit| &hit.slug,
+            |hit| {
+                let body = tools.get(&post_url(&hit.slug))?;
+                let info = parse_post_json(&body, &page_url(&hit.slug), app_id)?;
+                Ok(Entry {
+                    title: hit.title.clone(),
+                    links: info.links,
+                    size: hit.size.clone().or(info.size),
+                    uploaded: hit.updated.clone().or(info.updated),
+                    build: hit.build.clone().or(info.build),
+                    ..Entry::default()
+                })
+            },
+        )
     }
-}
-
-fn read_string(value: Option<&Value>) -> Option<String> {
-    value
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
-        .map(str::to_string)
-}
-
-fn read_app_id(value: Option<&Value>) -> Option<u64> {
-    const MAX_SAFE: u64 = 9_007_199_254_740_991;
-    let value = value?;
-    let text = match value {
-        Value::Number(number) => number.to_string(),
-        Value::String(text) => text.trim().to_string(),
-        _ => return None,
-    };
-    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    text.parse::<u64>()
-        .ok()
-        .filter(|id| *id > 0 && *id <= MAX_SAFE)
-}
-
-fn find_hosts(name: &str) -> Option<&'static [&'static str]> {
-    HOSTS
-        .iter()
-        .copied()
-        .find(|hosts| browser::host_allowed(name, hosts))
 }
 
 fn search_url(title: &str) -> String {
     let mut url =
         Url::parse(&format!("{BASE_URL}/api/v1/search")).expect("GameBounty search URL");
     url.query_pairs_mut()
-        .append_pair("q", title)
+        .append_pair("q", &titles::without_marks(title))
         .append_pair("page", "1")
         .append_pair("size", &SEARCH_PAGE_SIZE.to_string())
         .append_pair("sort", "relevance");
@@ -182,19 +97,16 @@ fn page_url(slug: &str) -> String {
 }
 
 fn read_search_result(value: &Value) -> Option<SearchResult> {
-    let title = read_string(value.get("title"))?;
-    let slug = read_string(value.get("slug"))?;
-    if !SLUG_PATTERN.is_match(&slug) {
-        return None;
-    }
-    let size = read_string(value.get("size_human")).and_then(|size| html::extract_size(&size));
-    let updated = read_string(value.get("updated_at"))
-        .or_else(|| read_string(value.get("created_at")));
+    let title = json::text(value.get("title"))?;
+    let slug = json::slug(value.get("slug"))?;
+    let size = json::text(value.get("size_human")).and_then(|size| html::extract_size(&size));
+    let updated =
+        json::text(value.get("updated_at")).or_else(|| json::text(value.get("created_at")));
     Some(SearchResult {
         title,
         slug,
-        app_id: read_app_id(value.get("appid")),
-        version: read_string(value.get("version")),
+        app_id: json::id(value.get("appid")),
+        version: json::text(value.get("version")),
         size,
         updated,
     })
@@ -234,7 +146,7 @@ fn parse_search_json(
         let build = result.version.as_deref().and_then(html::extract_build);
         hits.push(Hit {
             title: result.title,
-            url: page_url(&result.slug),
+            slug: result.slug,
             build,
             size: result.size,
             updated: result.updated,
@@ -266,7 +178,7 @@ fn decode_base64(value: &str) -> Option<String> {
 }
 
 fn decode_hoster_url(value: &Value, page_url: &str) -> Option<String> {
-    let raw = read_string(Some(value))?;
+    let raw = json::text(Some(value))?;
     let wrapper = browser::parse_http(&html::absolute_url(&raw, page_url)?)?;
     if !browser::host_allowed(wrapper.host_str().unwrap_or_default(), &[HOST]) {
         return None;
@@ -290,31 +202,12 @@ fn read_mirror_link(value: &Value, page_url: &str, hoster_hosts: &[&str]) -> Opt
     Some(url.to_string())
 }
 
-fn order_mirror_urls(urls: Vec<String>) -> Vec<String> {
-    let mut unique = Vec::new();
-    for url in urls {
-        if !unique.contains(&url) {
-            unique.push(url);
-        }
+fn order_mirror_urls(mut urls: Vec<String>) -> Vec<String> {
+    let part = |url: &String| sources::part_file(url).map(|(_, part)| part);
+    if urls.iter().all(|url| part(url).is_some()) {
+        urls.sort_by_key(part);
     }
-    let parts: Vec<Option<u32>> = unique
-        .iter()
-        .map(|url| {
-            let parsed = Url::parse(url).ok()?;
-            let found = PART_FILE.captures(parsed.path())?;
-            found[1].parse::<u32>().ok()
-        })
-        .collect();
-    if parts.iter().any(Option::is_none) {
-        return unique;
-    }
-    let mut pairs: Vec<(u32, String)> = parts
-        .into_iter()
-        .map(Option::unwrap)
-        .zip(unique)
-        .collect();
-    pairs.sort_by_key(|(part, _)| *part);
-    pairs.into_iter().map(|(_, url)| url).collect()
+    urls
 }
 
 fn parse_post_json(
@@ -328,7 +221,7 @@ fn parse_post_json(
         .get("data")
         .filter(|data| data.is_object())
         .ok_or_else(|| "GameBounty post data is missing.".to_string())?;
-    let app_id = read_app_id(post.get("appid"));
+    let app_id = json::id(post.get("appid"));
     if let (Some(expected), Some(app_id)) = (expected_app_id, app_id)
         && expected != app_id
     {
@@ -343,23 +236,22 @@ fn parse_post_json(
         .get("mirrors")
         .and_then(Value::as_array)
         .ok_or_else(|| "GameBounty post mirrors are missing.".to_string())?;
-    let size = read_string(container.get("sizeHuman")).and_then(|size| html::extract_size(&size));
-    let build = read_string(post.get("version")).and_then(|version| html::extract_build(&version));
-    let updated = read_string(post.get("updated_at"))
-        .or_else(|| read_string(post.get("created_at")));
+    let size = json::text(container.get("sizeHuman")).and_then(|size| html::extract_size(&size));
+    let build = json::text(post.get("version")).and_then(|version| html::extract_build(&version));
+    let updated = json::text(post.get("updated_at")).or_else(|| json::text(post.get("created_at")));
     let mut links = Vec::new();
     let mut readable = 0usize;
     for mirror in mirrors {
         let Some(mirror) = mirror.as_object() else {
             continue;
         };
-        let name = read_string(mirror.get("name"));
+        let name = json::text(mirror.get("name"));
         let mirror_links = mirror.get("links").and_then(Value::as_array);
         let (Some(name), Some(mirror_links)) = (name, mirror_links) else {
             continue;
         };
         readable += 1;
-        let Some(hoster_hosts) = find_hosts(&name) else {
+        let Some(hoster_hosts) = hosts::find(&name) else {
             continue;
         };
         let mut urls = Vec::new();
@@ -374,12 +266,7 @@ fn parse_post_json(
         if !complete || urls.is_empty() {
             continue;
         }
-        let ordered = order_mirror_urls(urls);
-        if ordered.len() > 1 {
-            links.push(ordered);
-        } else if let Some(url) = ordered.into_iter().next() {
-            links.push(vec![url]);
-        }
+        links.push(order_mirror_urls(urls));
     }
     if readable == 0 && !mirrors.is_empty() {
         return Err("GameBounty post mirrors could not be read.".to_string());
@@ -390,22 +277,6 @@ fn parse_post_json(
         updated,
         links,
     })
-}
-
-fn read_hit_slug(hit_url: &str) -> Result<String, String> {
-    let invalid = || "The GameBounty hit is not a provider game page.".to_string();
-    let url = browser::parse_http(hit_url).ok_or_else(invalid)?;
-    if !browser::host_allowed(url.host_str().unwrap_or_default(), &[HOST]) {
-        return Err(invalid());
-    }
-    let slug = url
-        .path_segments()
-        .and_then(|mut segments| segments.find(|segment| !segment.is_empty()))
-        .ok_or_else(invalid)?;
-    if !SLUG_PATTERN.is_match(slug) {
-        return Err(invalid());
-    }
-    Ok(slug.to_string())
 }
 
 #[cfg(test)]
@@ -509,7 +380,7 @@ mod tests {
         let hits = parse_search_json(&json, "ELDEN RING", Some(1245620)).unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].title, "ELDEN RING");
-        assert_eq!(hits[0].url, PAGE_URL);
+        assert_eq!(hits[0].slug, "elden-ring");
         assert_eq!(hits[0].build.as_deref(), Some("25827938"));
         assert_eq!(hits[0].size.as_deref(), Some("67.5 GB"));
         assert_eq!(hits[0].updated.as_deref(), Some("2026-08-08T17:33:49.576Z"));
@@ -517,8 +388,11 @@ mod tests {
         let dead_space =
             parse_search_json(&json, "Dead Space (2023)", Some(1693980)).unwrap();
         assert_eq!(
-            dead_space.iter().map(|hit| hit.url.as_str()).collect::<Vec<_>>(),
-            ["https://gamebounty.st/dead-space"]
+            dead_space
+                .iter()
+                .map(|hit| hit.slug.as_str())
+                .collect::<Vec<_>>(),
+            ["dead-space"]
         );
         assert_eq!(dead_space[0].build.as_deref(), Some("10602756"));
 
@@ -529,10 +403,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(spider.len(), 1);
-        assert_eq!(
-            spider[0].url,
-            "https://gamebounty.st/marvel-s-spider-man-remastered"
-        );
+        assert_eq!(spider[0].slug, "marvel-s-spider-man-remastered");
         assert_eq!(spider[0].size.as_deref(), Some("69.4 GB"));
 
         let edition = parse_search_json(
@@ -542,8 +413,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            edition.iter().map(|hit| hit.url.as_str()).collect::<Vec<_>>(),
-            [PAGE_URL]
+            edition
+                .iter()
+                .map(|hit| hit.slug.as_str())
+                .collect::<Vec<_>>(),
+            ["elden-ring"]
         );
     }
 

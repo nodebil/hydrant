@@ -3,7 +3,7 @@
 //! an idle while, so the app pays nothing when no source needs it.
 
 use std::sync::{Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::Value;
 use url::Url;
@@ -33,6 +33,7 @@ pub trait Browser: Send + Sync {
 const HTML: &str = "document.documentElement ? document.documentElement.outerHTML : \"\"";
 
 const CHALLENGE: &str = r##"(() => {
+  if (document.readyState === "loading") return true;
   const title = document.title || "";
   const body = document.body ? (document.body.innerText || "").slice(0, 4000) : "";
   const element = document.querySelector("#challenge-form, #cf-challenge-running, #cf-please-wait, .cf-browser-verification, [data-translate='checking_browser']");
@@ -81,32 +82,6 @@ impl<'a> Session<'a> {
 
     pub fn detect_cloudflare(&self) -> bool {
         matches!(self.browser.eval(CHALLENGE).as_deref(), Ok("true"))
-    }
-
-    pub fn wait_for_selector(&self, selector: &str, timeout: Duration) -> Result<(), String> {
-        let quoted = serde_json::to_string(selector).map_err(|error| error.to_string())?;
-        self.wait_for(&format!("Boolean(document.querySelector({quoted}))"), timeout)
-    }
-
-    /// Polls `script` until it answers true; a Cloudflare challenge is
-    /// reported as such instead of a plain timeout.
-    pub fn wait_for(&self, script: &str, timeout: Duration) -> Result<(), String> {
-        let deadline = Instant::now() + timeout;
-        loop {
-            if matches!(self.browser.eval(script).as_deref(), Ok("true")) {
-                return Ok(());
-            }
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(250).min(left));
-        }
-        if self.detect_cloudflare() {
-            Err("the page is behind a Cloudflare challenge".into())
-        } else {
-            Err("the page did not settle in time".into())
-        }
     }
 }
 

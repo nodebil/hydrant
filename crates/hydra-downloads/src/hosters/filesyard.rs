@@ -65,10 +65,6 @@ pub fn is_host(value: &str) -> bool {
     })
 }
 
-fn is_download_url(value: &str) -> bool {
-    is_host(value)
-}
-
 fn file_slug(uri: &str) -> DlResult<String> {
     let invalid = || DlError::msg("Invalid FilesYard URL");
     let url = Url::parse(uri).map_err(|_| invalid())?;
@@ -176,7 +172,7 @@ fn ticket_url(body: &Value) -> Option<String> {
     body.get("download_url")
         .and_then(Value::as_str)
         .map(str::trim)
-        .filter(|url| is_download_url(url))
+        .filter(|url| is_host(url))
         .map(str::to_string)
 }
 
@@ -297,12 +293,12 @@ mod tests {
 
     #[test]
     fn validates_the_signed_download_url() {
-        assert!(is_download_url(
+        assert!(is_host(
             "https://dl.filesyard.com/d/eyJ2IjoyLCJ0IjoiYWJjIn0.sig"
         ));
-        assert!(is_download_url("https://filesyard.com/d/abc"));
-        assert!(!is_download_url("http://dl.filesyard.com/d/abc"));
-        assert!(!is_download_url("https://dl.filesyard.com.evil.test/d/abc"));
+        assert!(is_host("https://filesyard.com/d/abc"));
+        assert!(!is_host("http://dl.filesyard.com/d/abc"));
+        assert!(!is_host("https://dl.filesyard.com.evil.test/d/abc"));
         assert_eq!(
             ticket_url(&json!({
                 "success": true,

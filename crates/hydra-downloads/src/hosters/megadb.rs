@@ -16,7 +16,7 @@ use crate::user_agent;
 const HOST: &str = "megadb.net";
 const FILE_HOST_SUFFIX: &str = ".megadb.xyz";
 /// MegaDB links come from SteamRip (the only source that uses this hoster).
-const REFERERS: [&str; 1] = ["https://steamrip.com/"];
+const REFERER: &str = "https://steamrip.com/";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const ATTEMPTS: usize = 2;
 
@@ -111,18 +111,18 @@ fn no_redirect() -> &'static reqwest::Client {
 
 /// The file link when this referer is approved, `None` when it is not (or
 /// the page was not the file page); a removed file is an error at once.
-async fn resolve_with_referer(uri: &str, referer: &str) -> DlResult<Option<String>> {
+async fn resolve_with_referer(uri: &str) -> DlResult<Option<String>> {
     let response = super::client()
         .get(uri)
         .header("User-Agent", user_agent::browser())
-        .header("Referer", referer)
+        .header("Referer", REFERER)
         .timeout(REQUEST_TIMEOUT)
         .send()
         .await?;
     let cookie = page_cookie(response.headers());
     let page = parse_page(&response.text().await?);
-    // The error page contains both strings; a wrong referer must try the next
-    // origin, not report a removed file.
+    // The error page contains both strings; a refused referer isn't a removed
+    // file.
     if page.referrer_error {
         return Ok(None);
     }
@@ -140,7 +140,7 @@ async fn resolve_with_referer(uri: &str, referer: &str) -> DlResult<Option<Strin
     let response = no_redirect()
         .get(&pt)
         .header("User-Agent", user_agent::browser())
-        .header("Referer", referer)
+        .header("Referer", REFERER)
         .header("Cookie", cookie)
         .timeout(REQUEST_TIMEOUT)
         .send()
@@ -160,10 +160,8 @@ pub async fn download_url(uri: &str) -> DlResult<String> {
         return Err(DlError::msg("Invalid MegaDB URL"));
     }
     for _ in 0..ATTEMPTS {
-        for referer in REFERERS {
-            if let Some(url) = resolve_with_referer(uri, referer).await? {
-                return Ok(url);
-            }
+        if let Some(url) = resolve_with_referer(uri).await? {
+            return Ok(url);
         }
     }
     log::error!("[MegaDB] No approved referer or download link was found.");
