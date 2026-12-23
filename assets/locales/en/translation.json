@@ -1380,7 +1380,7 @@
     "title": "Hydrant",
     "description": "These tweaks change how Hydrant behaves. Turn one off to get the original Hydra behavior back.",
     "tweaks": "Tweaks",
-    "fast_downloads": "Use Hydrant's downloader",
+    "fast_downloads": "Use Hydrant's downloader (recommended)",
     "fast_downloads_hint": "Turn off to use Hydra's original one. Applies from the next download on.",
     "steam_info": "Show Steam reviews, player count and store link on game pages",
     "steam_builds": "Sort Hydrant sources with Steam's patch notes (recommended)",
