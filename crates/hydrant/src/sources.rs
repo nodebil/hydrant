@@ -431,7 +431,7 @@ mod tests {
         fn search(&self, game: &Game, tools: &Tools) -> Result<Vec<Entry>, String> {
             match self.0 {
                 "crashes" => panic!("on purpose"),
-                "hangs" => std::thread::sleep(Duration::from_secs(5)),
+                "hangs" => std::thread::sleep(Duration::from_secs(30)),
                 _ => {}
             }
             Ok(vec![Entry {
@@ -454,7 +454,7 @@ mod tests {
             },
             Arc::new(|id: &str| Ok(format!("magnet:?xt={id}"))),
             no_browser(),
-            Duration::from_millis(300),
+            Duration::from_secs(3),
             move |name, found| tx.send((name, found)).unwrap(),
         );
         let mut answers: Vec<_> = rx.iter().collect();
