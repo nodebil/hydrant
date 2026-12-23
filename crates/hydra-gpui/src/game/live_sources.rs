@@ -6,7 +6,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, Transformation, canvas, div, prelude::*, px, radians, svg,
+    StatefulInteractiveElement, Styled, Transformation, Window, canvas, div, prelude::*, px,
+    radians, svg,
 };
 use hydra_core::repacks;
 use hydrant::{sources, steam};
@@ -174,19 +175,26 @@ impl GamePage {
             || available(&self.route.shop, &self.live_sources.available)
     }
 
-    /// The trailer waits while the download options cover it.
-    pub(super) fn hold_trailer(&mut self) {
-        let Some(player) = self.player.as_mut() else {
-            return;
-        };
-        let covered = self.download.is_open() && prefs::tweak_on(hydrant::Tweak::PauseTrailer);
-        if covered && player.playing {
-            player.pause();
-            self.live_sources.trailer_held = true;
-        } else if !covered && std::mem::take(&mut self.live_sources.trailer_held) {
-            player.play();
-            self.needs_frame = true;
-        }
+    /// The trailer waits while the download options cover it and, muted, while
+    /// it is scrolled away. `on_screen` is only true once the frame is drawn.
+    pub(super) fn hold_trailer(&self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.on_next_frame(window, |page, window, cx| {
+            let Some(player) = page.player.as_mut() else {
+                return;
+            };
+            let unseen = page.download.is_open() || (player.muted && !player.on_screen());
+            let hold = unseen && prefs::tweak_on(hydrant::Tweak::PauseTrailer);
+            if hold && player.playing {
+                player.pause();
+                page.live_sources.trailer_held = true;
+            } else if !hold
+                && window.is_window_active()
+                && std::mem::take(&mut page.live_sources.trailer_held)
+            {
+                player.play();
+                cx.notify();
+            }
+        });
     }
 
     fn search_live_sources(&mut self, cx: &mut Context<Self>) {
