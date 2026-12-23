@@ -34,6 +34,10 @@ const IGNORED: &[&str] = &[
     "year",
 ];
 
+/// "R.E.P.O.", "L.A."
+static DOTTED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b(?:\p{L}\.){2,}(?:\p{L}\b)?").expect("dotted name"));
+
 /// 0 to 1. Titles with different numbers or release years are different games.
 pub fn similarity(wanted: &str, found: &str) -> f32 {
     let years = (release_year(wanted), release_year(found));
@@ -70,8 +74,20 @@ pub fn normalized(title: &str) -> String {
 }
 
 /// The query for a site's title search: [`normalized`], else the trimmed title.
+///
+/// Some sites write "STALKER" for "S.T.A.L.K.E.R.", so a dotted name is left
+/// out when the title has other words to find it by. It keeps its dots
+/// otherwise: the sites ignore single letters.
 pub fn search_query(title: &str) -> String {
-    let normalized = normalized(title);
+    let normalized = normalized(&DOTTED.replace_all(title, " "));
+    if let Some(dotted) = DOTTED.find(title)
+        && !normalized
+            .split(' ')
+            .any(|word| word.len() > 2 && !is_number(word))
+    {
+        let dotted = dotted.as_str().trim_end_matches('.').to_lowercase();
+        return format!("{dotted} {normalized}").trim().to_string();
+    }
     if normalized.is_empty() {
         title.trim().to_string()
     } else {
@@ -117,6 +133,7 @@ fn release_year(title: &str) -> Option<&str> {
 }
 
 fn tokens(title: &str) -> Vec<String> {
+    let title = &DOTTED.replace_all(title, |name: &regex::Captures| name[0].replace('.', ""));
     let title = match release_year(title) {
         Some(year) => title
             .replace(&format!("({year})"), " ")
@@ -191,8 +208,27 @@ mod tests {
             ("Final Fantasy VII", "Final Fantasy 7"),
             ("Marvel's Spider-Man 2", "Marvels Spiderman 2"),
             ("Darksiders II", "Dark Siders 2"),
+            ("R.E.P.O.", "R.E.P.O. (v0.4.4)"),
+            ("L.A. Noire", "LA Noire"),
+            (
+                "S.T.A.L.K.E.R. 2: Heart of Chornobyl",
+                "STALKER 2: Heart of Chornobyl",
+            ),
         ] {
             assert_eq!(similarity(wanted, found), 1.0, "{wanted} / {found}");
+        }
+    }
+
+    #[test]
+    fn searches_for_dotted_names_in_a_way_sites_find() {
+        for (title, query) in [
+            ("R.E.P.O.", "r.e.p.o"),
+            ("F.E.A.R. 3", "f.e.a.r 3"),
+            ("L.A. Noire", "noire"),
+            ("S.T.A.L.K.E.R. 2: Heart of Chornobyl", "2 heart chornobyl"),
+            ("Portal 2", "portal 2"),
+        ] {
+            assert_eq!(search_query(title), query);
         }
     }
 
@@ -220,10 +256,7 @@ mod tests {
     fn ignores_trademark_symbols_in_titles_and_queries() {
         assert_eq!(normalized("The Last of Us™ Part I"), "last us part i");
         assert_eq!(search_query("The Last of Us™ Part I"), "last us part i");
-        assert!(confident(
-            "The Last of Us™ Part I",
-            "The Last of Us Part I"
-        ));
+        assert!(confident("The Last of Us™ Part I", "The Last of Us Part I"));
         assert!(!confident(
             "The Last of Us™ Part I",
             "The Last of Us Part II Remastered"
