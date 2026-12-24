@@ -73,10 +73,17 @@ impl Tweak {
         }
     }
 
+    fn default_on(self) -> bool {
+        !matches!(
+            self,
+            Tweak::HideLeaderboards | Tweak::HideRankingCard | Tweak::HideFeedback
+        )
+    }
+
     pub fn is_on(self, preferences: &Map<String, Value>) -> bool {
         preferences
             .get(self.key())
             .and_then(Value::as_bool)
-            .unwrap_or(true)
+            .unwrap_or(self.default_on())
     }
 }
