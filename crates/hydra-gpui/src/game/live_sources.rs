@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::io::Read;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use gpui::{
@@ -10,8 +10,8 @@ use gpui::{
     radians, svg,
 };
 use hydra_core::repacks;
-use hydrant::{sources, steam};
-use serde_json::Value;
+use hydrant::{fmhy, sources, steam};
+use serde_json::{Map, Value, json};
 
 use super::GamePage;
 use super::download_flow::{repack_row, repack_text};
@@ -26,6 +26,10 @@ use crate::ui_thread;
 
 const MAX_PAGE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_RETRY_WAIT: Duration = Duration::from_secs(10);
+const FMHY_INTERVAL: Duration = Duration::from_secs(60 * 60);
+const FMHY_TIMEOUT: Duration = Duration::from_secs(10);
+
+static FMHY_ASKED: Mutex<Option<Instant>> = Mutex::new(None);
 
 pub(super) struct LiveSources {
     drawer: Tween,
@@ -38,6 +42,7 @@ pub(super) struct LiveSources {
     searching: Vec<&'static str>,
     failed: Vec<&'static str>,
     unsupported: Vec<&'static str>,
+    locked: Vec<&'static str>,
     found: Vec<Value>,
     builds: hydrant::ranking::Builds,
     trailer_held: bool,
@@ -56,6 +61,7 @@ impl Default for LiveSources {
             searching: Vec::new(),
             failed: Vec::new(),
             unsupported: Vec::new(),
+            locked: Vec::new(),
             found: Vec::new(),
             builds: Default::default(),
             trailer_held: false,
@@ -162,6 +168,26 @@ fn try_fetch(url: &str, wait: Duration) -> Result<String, (String, Option<Durati
     Ok(String::from_utf8_lossy(&page).into_owned())
 }
 
+fn unlisted_on_fmhy() -> Option<Vec<&'static str>> {
+    let read = |url: &str| {
+        hydra_store::http_client()
+            .get(url)
+            .timeout(FMHY_TIMEOUT)
+            .send()?
+            .error_for_status()?
+            .text()
+    };
+    let unlisted = fmhy::PAGES.iter().find_map(|url| match read(url) {
+        Ok(page) => fmhy::unlisted(&page),
+        Err(error) => {
+            log::warn!("[Hydrant] FMHY didn't answer: {error}");
+            None
+        }
+    });
+    log::info!("[Hydrant] Not on FMHY: {unlisted:?}");
+    unlisted
+}
+
 fn names(key: &str, names: &[&str]) -> Option<SharedString> {
     (!names.is_empty()).then(|| tr_with(key, &[("names", names.join(", ").into())]))
 }
@@ -197,16 +223,57 @@ impl GamePage {
         });
     }
 
+    /// FMHY goes first: a site that lost its address must not even be asked.
     fn search_live_sources(&mut self, cx: &mut Context<Self>) {
-        let sources = turned_on();
         let live = &mut self.live_sources;
         live.generation += 1;
         live.started = Instant::now();
         live.searched = true;
-        live.searching = sources.iter().map(|source| source.name()).collect();
+        live.running = None;
+        live.searching = turned_on().iter().map(|source| source.name()).collect();
         live.failed.clear();
         live.unsupported.clear();
+        live.locked.clear();
         live.found.clear();
+        let generation = live.generation;
+        let weak = cx.entity().downgrade();
+        std::thread::spawn(move || {
+            let mut asked = FMHY_ASKED.lock().unwrap_or_else(PoisonError::into_inner);
+            let due = asked.is_none_or(|at| at.elapsed() >= FMHY_INTERVAL);
+            let unlisted = due.then(unlisted_on_fmhy).flatten();
+            if due {
+                *asked = Some(Instant::now());
+            }
+            ui_thread::invoke(move |cx| {
+                if let Some(unlisted) = unlisted.map(|names| json!(names))
+                    && prefs::get().get(fmhy::UNLISTED) != Some(&unlisted)
+                {
+                    let patch = Map::from_iter([(fmhy::UNLISTED.to_string(), unlisted)]);
+                    prefs::update(patch, cx);
+                }
+                let _ = weak.update(cx, |page, cx| {
+                    if page.live_sources.generation == generation {
+                        page.search_unlocked_sources(cx);
+                    }
+                });
+            });
+        });
+        self.search_steam_builds(cx);
+        cx.notify();
+    }
+
+    fn search_unlocked_sources(&mut self, cx: &mut Context<Self>) {
+        let preferences = prefs::get();
+        let (locked, sources): (Vec<_>, Vec<_>) = turned_on()
+            .into_iter()
+            .partition(|source| fmhy::is_locked(source.name(), &preferences));
+        let live = &mut self.live_sources;
+        live.locked = locked.iter().map(|source| source.name()).collect();
+        live.searching = sources.iter().map(|source| source.name()).collect();
+        cx.notify();
+        if sources.is_empty() {
+            return;
+        }
         let generation = live.generation;
         let game = sources::Game {
             shop: self.route.shop.clone(),
@@ -232,8 +299,6 @@ impl GamePage {
                 });
             },
         ));
-        self.search_steam_builds(cx);
-        cx.notify();
     }
 
     fn search_steam_builds(&mut self, cx: &mut Context<Self>) {
@@ -322,6 +387,7 @@ impl GamePage {
             let notes = [
                 names("hydrant.live_failed", &live.failed),
                 names("hydrant.live_unsupported", &live.unsupported),
+                names("hydrant.live_locked", &live.locked),
                 empty.then(|| tr("hydrant.live_empty")),
             ];
             let rows: Vec<_> = live

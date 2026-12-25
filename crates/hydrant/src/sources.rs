@@ -10,8 +10,10 @@
 //! on one host that Hydra can fetch parts from (`MULTIPART_DOWNLOADERS` in
 //! hydra-core). Links Hydra can't download are dropped.
 //!
-//! [`read_each`] keeps one unreadable result from costing the others, and
-//! `hosts.rs` lists the file hosts a source may link to.
+//! [`Source::host`] is the address FMHY lists the site under: `fmhy.rs` locks a
+//! source whose address isn't there. [`read_each`] keeps one unreadable result
+//! from costing the others, and `hosts.rs` lists the file hosts a source may
+//! link to.
 //!
 //! `Tools::get` already retries when a site is busy and stops with the search.
 //! [`Tools::browser`] is a hidden page only for sources that need it: it opens
@@ -35,7 +37,7 @@ use crate::steamgg::STEAMGG;
 use crate::steamrip::STEAMRIP;
 use crate::titles;
 
-const SOURCES: &[&dyn Source] = &[&STEAMRIP, &STEAMGG, &GAMEBOUNTY, &FITGIRL];
+pub(crate) const SOURCES: &[&dyn Source] = &[&STEAMRIP, &STEAMGG, &GAMEBOUNTY, &FITGIRL];
 
 pub const TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -177,6 +179,8 @@ impl Tools {
 
 pub trait Source: Send + Sync {
     fn name(&self) -> &'static str;
+
+    fn host(&self) -> &'static str;
 
     fn search(&self, game: &Game, tools: &Tools) -> Result<Vec<Entry>, String>;
 }
@@ -445,6 +449,10 @@ impl Source for Example {
         "Example"
     }
 
+    fn host(&self) -> &'static str {
+        "archive.org"
+    }
+
     fn search(&self, game: &Game, _tools: &Tools) -> Result<Vec<Entry>, String> {
         Ok(vec![Entry {
             title: format!("Big Buck Bunny (example result for {})", game.title),
@@ -489,6 +497,10 @@ mod tests {
     impl Source for Fake {
         fn name(&self) -> &'static str {
             self.0
+        }
+
+        fn host(&self) -> &'static str {
+            "example.test"
         }
 
         fn search(&self, game: &Game, tools: &Tools) -> Result<Vec<Entry>, String> {
@@ -658,6 +670,9 @@ mod tests {
         impl Source for Patient {
             fn name(&self) -> &'static str {
                 "patient"
+            }
+            fn host(&self) -> &'static str {
+                "example.test"
             }
             fn search(&self, _: &Game, tools: &Tools) -> Result<Vec<Entry>, String> {
                 std::thread::sleep(Duration::from_millis(200));

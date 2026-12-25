@@ -3,6 +3,7 @@ use serde_json::{Map, Value};
 pub mod browser;
 pub mod feed;
 pub mod fitgirl;
+pub mod fmhy;
 pub mod gamebounty;
 pub mod hosts;
 pub mod html;

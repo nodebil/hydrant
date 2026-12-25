@@ -52,6 +52,10 @@ impl Source for FitGirl {
         "FitGirl"
     }
 
+    fn host(&self) -> &'static str {
+        "fitgirl-repacks.site"
+    }
+
     fn search(&self, game: &Game, tools: &Tools) -> Result<Vec<Entry>, String> {
         let mut hits = search_hits(tools, &game.title)?;
         hits.truncate(MATCH_LIMIT);

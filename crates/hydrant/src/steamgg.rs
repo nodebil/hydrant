@@ -40,6 +40,10 @@ impl Source for SteamGG {
         "SteamGG"
     }
 
+    fn host(&self) -> &'static str {
+        HOST
+    }
+
     fn search(&self, game: &Game, tools: &Tools) -> Result<Vec<Entry>, String> {
         let app_id = game.steam_app_id();
         let hits = search_hits(tools, &game.title)?;
