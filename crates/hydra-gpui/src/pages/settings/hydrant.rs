@@ -1,4 +1,4 @@
-use ::hydrant::{Tweak, sources};
+use ::hydrant::{Tweak, fmhy, sources};
 use crate::components::menu_surface;
 use crate::keybinds;
 
@@ -171,6 +171,22 @@ impl SettingsPage {
             .iter()
             .map(|source| {
                 let name = source.name();
+                if fmhy::is_locked(name, &preferences) {
+                    return div()
+                        .id(name)
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(checkbox("locked", false, name, true).line_through())
+                        .child(
+                            div()
+                                .pl(px(28.))
+                                .text_size(px(theme::SMALL_SIZE))
+                                .text_color(theme::with_alpha(hex(theme::BODY), 0.6))
+                                .child(tr("hydrant.source_locked")),
+                        )
+                        .map(group_checkbox);
+                }
                 let on = sources::is_on(name, &preferences);
                 checkbox(name, on, name, false)
                     .on_click(cx.listener(move |page, _, _, cx| {
