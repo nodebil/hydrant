@@ -30,16 +30,6 @@ pub enum Tweak {
 }
 
 impl Tweak {
-    pub const ALL: [Tweak; 7] = [
-        Tweak::FastDownloads,
-        Tweak::SteamInfo,
-        Tweak::SteamBuilds,
-        Tweak::PauseTrailer,
-        Tweak::HideLeaderboards,
-        Tweak::HideRankingCard,
-        Tweak::HideFeedback,
-    ];
-
     pub fn key(self) -> &'static str {
         match self {
             Tweak::FastDownloads => "hydrantFastDownloads",

@@ -1,7 +1,63 @@
 use ::hydrant::{Tweak, sources};
+use crate::components::menu_surface;
 use crate::keybinds;
 
 use super::*;
+
+pub(super) fn pages() -> [(&'static str, SharedString, &'static str); 3] {
+    [
+        ("hydrant", tr("hydrant.sources_downloads"), "hydrant"),
+        ("hydrant_interface", tr("hydrant.interface"), "hydrant"),
+        ("hydrant_keybinds", tr("hydrant.keybinds"), "hydrant"),
+    ]
+}
+
+pub(super) fn group_label(group: &str) -> SharedString {
+    match group {
+        "hydrant" => tr("hydrant.title"),
+        _ => tr("settings.classics_group"),
+    }
+}
+
+/// Hydra's category list never scrolls: with our pages it no longer fits a
+/// small window.
+pub(super) fn scrolling_list(
+    list: gpui::Stateful<gpui::Div>,
+    window: &mut Window,
+    cx: &mut Context<SettingsPage>,
+) -> gpui::Div {
+    let scroll = window
+        .use_keyed_state("settings-sidebar-scroll", cx, |_, _| {
+            gpui::ScrollHandle::new()
+        })
+        .read(cx)
+        .clone();
+    menu_surface::scroll_list(
+        "settings-sidebar-list",
+        list.h_full(),
+        Some(&scroll),
+        window,
+        cx,
+    )
+    .flex_none()
+    .on_scroll_wheel(move |_, _, cx| {
+        if scroll.max_offset().y > px(0.) {
+            cx.stop_propagation();
+        }
+    })
+}
+
+fn untitled_group() -> Group {
+    Group {
+        div: div()
+            .pt(px(12.))
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .map(group_box),
+        rows: 1,
+    }
+}
 
 fn keybind_error(error: keybinds::Invalid) -> SharedString {
     match error {
@@ -87,9 +143,9 @@ impl KeybindState {
 }
 
 impl SettingsPage {
-    pub(super) fn hydrant_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn switches<const N: usize>(tweaks: [Tweak; N], cx: &mut Context<Self>) -> [AnyElement; N] {
         let preferences = prefs::get();
-        let switches = Tweak::ALL.map(|tweak| {
+        tweaks.map(|tweak| {
             let on = tweak.is_on(&preferences);
             let toggle = cx.listener(move |page: &mut SettingsPage, _, _, cx| {
                 page.set_pref(tweak.key(), json!(!on), cx);
@@ -106,8 +162,12 @@ impl SettingsPage {
                     .map(group_checkbox)
                     .into_any_element(),
             }
-        });
-        let sources: Vec<_> = sources::all()
+        })
+    }
+
+    fn source_switches(cx: &mut Context<Self>) -> Vec<gpui::Stateful<gpui::Div>> {
+        let preferences = prefs::get();
+        sources::all()
             .iter()
             .map(|source| {
                 let name = source.name();
@@ -119,7 +179,11 @@ impl SettingsPage {
                     }))
                     .map(group_checkbox)
             })
-            .collect();
+            .collect()
+    }
+
+    fn keybinds(&self, cx: &mut Context<Self>) -> gpui::Div {
+        let preferences = prefs::get();
         let recording = self.hydrant_keybinds.recording;
         let keybind_rows: Vec<AnyElement> = keybinds::Action::ALL
             .iter()
@@ -213,55 +277,34 @@ impl SettingsPage {
             })
             .collect();
         let error = self.hydrant_keybinds.error.clone();
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(16.))
-            .child(tr("hydrant.description"))
-            .child(
-                group(tr("hydrant.keybinds"))
-                    .children(keybind_rows)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .gap(px(12.))
-                            .h(px(32.))
-                            .text_color(hex(theme::BODY))
-                            .child(tr("hydrant.keybind_sidebar_pages"))
-                            .child(div().font_weight(FontWeight::BOLD).child("Ctrl + 1, 2, 3…")),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(theme::SMALL_SIZE))
-                            .text_color(hex(theme::MUTED))
-                            .child(tr("hydrant.keybind_hint")),
-                    )
-                    .when_some(error, |d, error| {
-                        d.child(
-                            div()
-                                .text_size(px(theme::SMALL_SIZE))
-                                .text_color(hex(theme::ERROR))
-                                .child(error),
-                        )
-                    }),
-            )
-            .child(group(tr("hydrant.tweaks")).children(switches))
-            .when(!sources.is_empty(), |d| {
-                d.child(group(tr("hydrant.live_title")).children(sources))
-            })
+        untitled_group()
+            .children(keybind_rows)
             .child(
                 div()
-                    .pt(px(8.))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(12.))
+                    .h(px(32.))
+                    .text_color(hex(theme::BODY))
+                    .child(tr("hydrant.keybind_sidebar_pages"))
+                    .child(div().font_weight(FontWeight::BOLD).child("Ctrl + 1, 2, 3…")),
+            )
+            .child(
+                div()
                     .text_size(px(theme::SMALL_SIZE))
                     .text_color(hex(theme::MUTED))
-                    .child(format!(
-                        "{} {}",
-                        ::hydrant::NAME,
-                        hydra_core::config::app_version()
-                    )),
+                    .child(tr("hydrant.keybind_hint")),
             )
+            .when_some(error, |d, error| {
+                d.child(
+                    div()
+                        .text_size(px(theme::SMALL_SIZE))
+                        .text_color(hex(theme::ERROR))
+                        .child(error),
+                )
+            })
+            .into_element()
             .track_focus(&self.hydrant_keybinds.focus)
             .on_key_down(cx.listener(|page, ev: &gpui::KeyDownEvent, _, cx| {
                 if page.hydrant_keybinds.recording.is_none() {
@@ -301,6 +344,51 @@ impl SettingsPage {
                     }
                 }
             }))
+    }
+
+    pub(super) fn hydrant_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .map(|page| match self.category {
+                "hydrant_interface" => {
+                    page.child(tr("hydrant.description"))
+                        .child(untitled_group().children(Self::switches(
+                            [
+                                Tweak::SteamInfo,
+                                Tweak::PauseTrailer,
+                                Tweak::HideRankingCard,
+                                Tweak::HideLeaderboards,
+                                Tweak::HideFeedback,
+                            ],
+                            cx,
+                        )))
+                }
+                "hydrant_keybinds" => page.child(self.keybinds(cx)),
+                _ => page
+                    .child(tr("hydrant.description"))
+                    .child(
+                        group(tr("hydrant.live_title"))
+                            .children(Self::source_switches(cx))
+                            .children(Self::switches([Tweak::SteamBuilds], cx)),
+                    )
+                    .child(
+                        group(tr("hydrant.downloads"))
+                            .children(Self::switches([Tweak::FastDownloads], cx)),
+                    ),
+            })
+            .child(
+                div()
+                    .pt(px(8.))
+                    .text_size(px(theme::SMALL_SIZE))
+                    .text_color(hex(theme::MUTED))
+                    .child(format!(
+                        "{} {}",
+                        ::hydrant::NAME,
+                        hydra_core::config::app_version()
+                    )),
+            )
             .into_any_element()
     }
 }
