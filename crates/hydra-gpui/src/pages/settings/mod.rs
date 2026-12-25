@@ -66,7 +66,6 @@ fn categories(cx: &gpui::App) -> Vec<(&'static str, SharedString, &'static str)>
     }
     list.push(("integrations", tr("settings.integrations"), ""));
     list.push(("compatibility", tr("settings.compatibility"), ""));
-    list.push(("hydrant", tr("hydrant.title"), ""));
     if app::session(cx).read(cx).signed_in {
         list.push((
             "account_privacy",
@@ -78,6 +77,7 @@ fn categories(cx: &gpui::App) -> Vec<(&'static str, SharedString, &'static str)>
         list.push(("developer", tr("settings.developer"), ""));
     }
     list.push(("emulation", tr("settings.emulation"), "classics"));
+    list.extend(hydrant::pages());
     list
 }
 
@@ -92,6 +92,8 @@ fn category_icon(id: &str) -> &'static str {
         "integrations" => "cloud",
         "compatibility" => "wrench",
         "hydrant" => "bp-sparkle",
+        "hydrant_interface" => "bp-monitor",
+        "hydrant_keybinds" => "bp-keyboard",
         "account_privacy" => "shield-check",
         "developer" => "code-16",
         _ => "gamepad-2",
@@ -2138,7 +2140,7 @@ impl Render for SettingsPage {
                                                 crate::custom_theme::slot::SETTINGS_SIDEBAR_GROUP_LABEL,
                                             )
                                         })
-                                        .child(tr("settings.classics_group")),
+                                        .child(hydrant::group_label(previous)),
                                 ),
                         )
                     })
@@ -2217,7 +2219,7 @@ impl Render for SettingsPage {
             "integrations" => Some(self.integrations_panel(now, window, cx)),
             "emulation" => Some(self.emulation_panel(window, cx)),
             "compatibility" => Some(self.compat_panel(window, cx)),
-            "hydrant" => Some(self.hydrant_panel(cx)),
+            "hydrant" | "hydrant_interface" | "hydrant_keybinds" => Some(self.hydrant_panel(cx)),
             "screenshots" => Some(self.screenshots_panel(window, cx)),
             _ => None,
         };
@@ -2338,7 +2340,8 @@ impl Render for SettingsPage {
                                 .flex()
                                 .flex_col()
                                 .gap(px(8.))
-                                .children(sidebar_items),
+                                .children(sidebar_items)
+                                .map(|list| hydrant::scrolling_list(list, window, cx)),
                         )
                         // div.settings__panel (the scroll is its overflow)
                         .child(
