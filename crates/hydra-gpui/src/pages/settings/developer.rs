@@ -4,7 +4,6 @@ use gpui::{
 };
 use hydra_core::config::{self, Environment};
 use hydra_update::pr_builds::{self as builds, Source};
-use serde_json::Value;
 
 use super::{SettingsPage, group};
 use crate::app::{self, tr, tr_with};
@@ -21,17 +20,9 @@ const CARD_SHADE: f32 = 0.12;
 const ICON_TILE: f32 = 40.0;
 const STATUS_DOT: f32 = 8.0;
 
-pub(super) fn available(cx: &App) -> bool {
-    let session = app::session(cx);
-    let session = session.read(cx);
-    let role = session
-        .details
-        .as_ref()
-        .filter(|_| session.signed_in)
-        .and_then(|user| user.get("role"))
-        .and_then(Value::as_str);
-    matches!(role, Some("TESTER" | "ADMIN"))
-        || pr_builds::running().is_some()
+pub(super) fn available(_cx: &App) -> bool {
+    // Hydra shows it to its testers; its test builds would replace Hydrant with Hydra
+    pr_builds::running().is_some()
         || (config::can_switch_environment() && config::environment() == Environment::Staging)
 }
 
