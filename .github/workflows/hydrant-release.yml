@@ -321,18 +321,19 @@ jobs:
           merge-multiple: true
           path: dist
 
-      # Hydrant's own commits since its last release, without the ones merged
-      # from Hydra. chore, ci, docs and the like are left out.
+      # Hydrant's own commits that the last release didn't have. They get new
+      # ids when they move to a new Hydra release, so the titles are compared.
+      # chore, ci, docs and the like are left out.
       - name: List what's new
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           base="${VERSION%-hydrant.*}"
-          if ! since="$(git describe --tags --abbrev=0 --match 'v*-hydrant.*' 2> /dev/null)"; then
-            since="v$base"
-            git fetch --quiet https://github.com/hydralauncher/hydra.git "refs/tags/$since:refs/tags/$since" || since=HEAD
-          fi
-          git log --first-parent --no-merges --format=%s "$since..HEAD" > commits.txt
+          git fetch --quiet --force https://github.com/hydralauncher/hydra.git "refs/tags/v$base:refs/tags/v$base"
+          last="$(git tag --list 'v*-hydrant.*' --sort=-creatordate | head -n 1)"
+          : > released.txt
+          [ -z "$last" ] || git log --format=%s "$last" > released.txt
+          git log --first-parent --no-merges --format=%s "v$base..HEAD" | grep -vxFf released.txt > commits.txt || true
           section() {
             [ -z "$2" ] || printf '**%s**\n\n%s\n\n' "$1" "$(sed -E 's/^[a-z]+(\([^)]*\))?!?: *//; s/^./\U&/; s/^/- /' <<< "$2")"
           }
