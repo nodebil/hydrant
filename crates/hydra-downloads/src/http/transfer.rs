@@ -74,6 +74,8 @@ pub(super) struct Transfer {
     pub headers: HeaderMap,
     /// The answer to the request for the first gap.
     pub first: Response,
+    /// The seconds the first answer took.
+    pub first_took: f64,
     pub file: PathBuf,
     /// The file's size, identity and the ranges already saved.
     pub state: RangeState,
@@ -168,6 +170,7 @@ impl HttpDownloader {
             url,
             headers,
             first,
+            first_took,
             file: path,
             state,
             mut pace,
@@ -214,7 +217,7 @@ impl HttpDownloader {
         let result = self
             .run_transfer(
                 &shared,
-                first,
+                (first, first_took),
                 first_start,
                 &mut pace,
                 max_requests,
@@ -270,7 +273,7 @@ impl HttpDownloader {
     async fn run_transfer(
         &self,
         shared: &Arc<Shared>,
-        first: Response,
+        (first, first_took): (Response, f64),
         first_start: u64,
         pace: &mut Pace,
         max_requests: usize,
@@ -299,16 +302,24 @@ impl HttpDownloader {
             let (this, shared) = (self.clone(), shared.clone());
             set.spawn(async move { (id, this.fetch_range(&shared, id, span, first, stop).await) });
         };
-        let placed = shared.plan().place(0, first_start, 0.0);
+        let placed = shared.plan().place(0, first_start, 0.0, first_took);
         if let Some(span) = placed {
             spawn(&mut set, &mut stops, 0, span, Some(first));
         }
 
         loop {
             let stopping = failure.is_some() || shared.token.is_cancelled();
+            for (id, ignored) in shared.plan().needless(shared.now()) {
+                if let Some(stop) = stops.get(&id) {
+                    if ignored {
+                        silenced.insert(id);
+                    }
+                    stop.cancel();
+                }
+            }
             while !stopping
                 && shared.now() >= open_at
-                && set.len() - shared.plan().ignored(shared.now()) < pace.connections()
+                && pace.has_place(set.len(), shared.plan().ignored(shared.now()))
             {
                 let now = shared.now();
                 let Some(work) = shared.plan().assign(next_id, now, requests < max_requests) else {
@@ -665,7 +676,9 @@ impl HttpDownloader {
             };
             let mut headers = request_headers.clone();
             headers.insert("range", HeaderValue::from_str(&requested).unwrap());
+            let mut asked = Instant::now();
             response = self.fetch(&url, &headers, &token).await?;
+            let mut first_took = asked.elapsed().as_secs_f64();
             // Some servers answer an open range with the whole file and only
             // honor one with an end.
             if response.status() == StatusCode::OK
@@ -677,9 +690,11 @@ impl HttpDownloader {
             {
                 let bounded = format!("bytes=0-{}", length - 1);
                 headers.insert("range", HeaderValue::from_str(&bounded).unwrap());
+                asked = Instant::now();
                 if let Ok(second) = self.fetch(&url, &headers, &token).await
                     && range_total(&second, 0, length - 1) == Some(length)
                 {
+                    first_took = asked.elapsed().as_secs_f64();
                     response = second;
                 }
             }
@@ -749,6 +764,7 @@ impl HttpDownloader {
                         url,
                         headers: request_headers,
                         first: response,
+                        first_took,
                         file: actual.clone(),
                         state,
                         pace,
